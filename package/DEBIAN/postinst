@@ -34,8 +34,11 @@ elif [ -d /run/systemd/system ]; then
 	systemctl daemon-reload
 	udevadm control --reload || true
 	systemctl try-restart $units
-	# a service new in this version is enabled above but not running yet
+	# a service new in this version is enabled above but not running yet;
+	# aic8800-bluetooth is started by its wlan0 device, not here (a tablet
+	# with another Wi-Fi chip has no wlan0 from aic8800)
 	for u in $units; do
-		systemctl is-enabled --quiet $u && systemctl start $u
+		[ $u = aic8800-bluetooth.service ] && continue
+		if systemctl is-enabled --quiet $u; then systemctl start $u; fi
 	done
 fi
