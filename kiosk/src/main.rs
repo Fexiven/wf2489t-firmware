@@ -28,7 +28,8 @@ impl Kiosk {
     pub fn set_mqtt(&self, s: &str) { *self.mqtt.lock().unwrap() = s.to_string() }
 }
 
-const GEAR_JS: &str = include_str!("gear.js");
+// the gear button and the tap fix, injected into every page of the Home Assistant window
+const INIT_JS: &str = concat!(include_str!("gear.js"), include_str!("tap.js"));
 
 const CONNECTING: &str = "<html><body style='background:#111;color:#ccc;font:24px sans-serif;display:flex;\
 align-items:center;justify-content:center;height:90vh'>Connecting to Home Assistant…</body></html>";
@@ -349,7 +350,7 @@ fn main() {
             // maximized, not fullscreen: the on-screen keyboard then shrinks the window
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.parse()?))
                 .title("Kiosk").decorations(false).maximized(true).theme(Some(Theme::Dark))
-                .initialization_script(GEAR_JS).build()?;
+                .initialization_script(INIT_JS).build()?;
             let zoom = k2.conf.lock().unwrap().zoom;
             if zoom != 1.0 { if let Some(w) = app.get_webview_window("main") { let _ = w.set_zoom(zoom); } }
             WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
