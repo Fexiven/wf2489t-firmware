@@ -5,6 +5,7 @@
 #   mesa-teflon-rk3576       Mesa Teflon delegate for the NPU (teflon/)
 #   wf2489t-person-runtime   LiteRT interpreter + model for the person sensor (person/)
 #   aic8800-firmware         Radxa, pinned
+#   bcmdhd-firmware          BCM4381 (AP6281S) Wi-Fi firmware, from Radxa, pinned
 #   touchkio                 Home Assistant kiosk app, pinned
 # Signed with the key in $WF2489T_SIGNING_KEY (armored secret key) if set;
 # CI publishes it on GitHub Pages. Runs in the build container.
@@ -15,7 +16,7 @@ rm -rf out/repo && mkdir -p out/repo build/dl
 sh package/build.sh
 sh teflon/build.sh
 sh person/build.sh
-cp out/kernel/linux-image-*.deb out/kernel/aic8800-sdio-modules-*.deb out/repo/
+cp out/kernel/linux-image-*.deb out/kernel/aic8800-sdio-modules-*.deb out/kernel/bcmdhd-sdio-modules-*.deb out/repo/
 
 # fetch NAME URL SHA256
 fetch() {
@@ -32,7 +33,32 @@ TK_VERSION=1.6.0
 fetch touchkio_${TK_VERSION}_arm64.deb \
 	https://github.com/leukipp/touchkio/releases/download/v$TK_VERSION/touchkio_${TK_VERSION}_arm64.deb \
 	24ef7856a6e9d7ac66201015b2d2895bc642d1ea9d86d957f9142df28958891f
-
+# BCM4381 (AP6281S) Wi-Fi firmware for the bcmdhd driver (kernel/build.sh):
+# Radxa's rkwifibt files at a pinned commit, packaged here (no blobs in git)
+RKW=b61a1e8499a4f1956ef417cbcfaa6c2cf805ce08
+RKW_URL=https://raw.githubusercontent.com/radxa/rkwifibt/$RKW/firmware/broadcom/AP6281S/wifi
+F=build/bcmdhd-firmware
+rm -rf $F && mkdir -p $F/lib/firmware/bcmdhd $F/DEBIAN
+for f in fw_syn4381a0_sdio.bin:d98c91ecd0fcc2f89163df68244245be43bb6eaf4e035b8a4f26323d136a36ba \
+	nvram_ap6281s.txt:f484ea10bba6d4959301f7c9a132209a375d493ee2177e70fef802bd4c9721f3 \
+	clm_syn4381a0.blob:adc05889b339591a420d40cd68ab5ccb862f64f7b37b919a068ec007001aa02c; do
+	n=${f%%:*}
+	[ -f build/dl/rkwifibt-$n ] || curl -sSfL -o build/dl/rkwifibt-$n $RKW_URL/$n
+	echo "${f#*:}  build/dl/rkwifibt-$n" | sha256sum -c --quiet
+	cp build/dl/rkwifibt-$n $F/lib/firmware/bcmdhd/$n
+done
+cat > $F/DEBIAN/control <<CONTROL
+Package: bcmdhd-firmware
+Version: 0~git20260414.${RKW%${RKW#???????}}
+Architecture: all
+Maintainer: wf2489t-firmware
+Section: kernel
+Priority: optional
+Description: Wi-Fi firmware for the BCM4381 (AMPAK AP6281S)
+ Firmware, NVRAM and CLM for the bcmdhd driver, from radxa/rkwifibt
+ (commit $RKW).
+CONTROL
+dpkg-deb --root-owner-group -Zxz --build $F out/repo/bcmdhd-firmware_all.deb >/dev/null
 cd out/repo
 apt-ftparchive packages . > Packages
 gzip -9nkf Packages
