@@ -13,3 +13,9 @@ rm -rf /etc/apt/sources.list.d/local.list /var/tmp/repo
 ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
 apt-get clean
 rm -rf /var/lib/apt/lists/*
+# each installed tablet gets its own identity: systemd fills the empty
+# machine-id at the first boot, sshd-keygen.service makes new SSH host keys
+# (overlay/etc/systemd/system/sshd-keygen.service.d)
+rm -f /etc/ssh/ssh_host_*
+: > /etc/machine-id
+ln -sf /etc/machine-id /var/lib/dbus/machine-id

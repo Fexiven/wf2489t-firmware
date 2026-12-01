@@ -54,6 +54,17 @@ Prebuilt images: [Releases](https://github.com/Fexiven/wf2489t-firmware/releases
 
 The same USB mode is the recovery for a broken root filesystem.
 
+Each install creates its own machine ID and SSH host keys at the first boot.
+The images up to release v2026.11.04.3 had both built in, so every tablet
+installed from them has the same ones. To give such a tablet its own (as root
+on the tablet, then reboot; the PC's SSH then warns once that the host key
+changed, `ssh-keygen -R <tablet IP>` clears that):
+
+```sh
+rm -f /etc/machine-id /var/lib/dbus/machine-id && systemd-machine-id-setup && ln -s /etc/machine-id /var/lib/dbus/machine-id
+rm -f /etc/ssh/ssh_host_* && ssh-keygen -A && systemctl restart ssh
+```
+
 The LED ring shows the U-Boot state: green while booting (Linux turns it off),
 blue in USB mode, red if nothing could be booted. Debian shows a boot splash
 (Plymouth, Debian logo); kernel and systemd messages go to the debug UART.
