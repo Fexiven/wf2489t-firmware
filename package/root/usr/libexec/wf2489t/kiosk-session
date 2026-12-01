@@ -1,0 +1,15 @@
+#!/bin/sh
+# Started by labwc: the on-screen keyboard (pops up in text fields) and the
+# kiosk app (wf2489t-kiosk), restarted if it exits. The app reads its settings
+# (KIOSK_URL, KIOSK_MQTT_*, KIOSK_AUTO_BRIGHTNESS) from the environment that
+# kiosk.service loads from /etc/default/kiosk.
+gsettings set org.gnome.desktop.a11y.applications screen-keyboard-enabled true
+gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+gsettings set org.gnome.desktop.input-sources sources "[('xkb', 'de')]"
+export GTK_THEME=Adwaita:dark
+squeekboard &
+
+while :; do
+	/usr/bin/wf2489t-kiosk
+	sleep 3
+done

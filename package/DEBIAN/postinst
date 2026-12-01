@@ -1,0 +1,47 @@
+#!/bin/sh
+set -e
+[ "$1" = configure ] || exit 0
+getent passwd kiosk >/dev/null ||
+	useradd --system --create-home --groups video,render,input,audio kiosk
+# settings (URL, MQTT password): created once, never overwritten
+[ -e /etc/default/kiosk ] || install -m 600 /usr/share/wf2489t/kiosk.default /etc/default/kiosk
+# boot splash: Debian's own theme (desktop-base), in the initramfs; an earlier
+# build of this package set the fade-in theme, which is undone here
+if grep -qs '^Theme=fade-in' /etc/plymouth/plymouthd.conf; then
+	plymouth-set-default-theme --reset
+	update-initramfs -u -k all
+elif [ -z "$2" ]; then
+	update-initramfs -u -k all
+fi
+# kernel command line from /usr/share/u-boot-menu/conf.d/wf2489t.conf
+u-boot-update
+units="kiosk.service wf2489t-mqtt.service wf2489t-person.service"
+# enable each unit once (also units added by an upgrade); a unit disabled
+# later by hand stays disabled
+for u in $units; do
+	deb-systemd-helper unmask $u >/dev/null || true   # masked by postrm on removal
+	if deb-systemd-helper --quiet was-enabled $u; then
+		deb-systemd-helper enable $u
+	else
+		deb-systemd-helper update-state $u
+	fi
+done
+# a tablet that had the NetworkManager test build of this package: its guard
+# file kept NetworkManager away from all devices and networkd in charge; keep
+# NetworkManager switched off
+if [ -e /etc/NetworkManager/conf.d/99-wf2489t-migrating.conf ]; then
+	systemctl disable NetworkManager.service 2>/dev/null || true
+fi
+if [ -z "$2" ]; then
+	# first install
+	systemctl enable systemd-networkd.service systemd-resolved.service systemd-timesyncd.service
+elif [ -d /run/systemd/system ]; then
+	# upgrade on the running tablet
+	systemctl daemon-reload
+	udevadm control --reload || true
+	systemctl try-restart $units
+	# a service new in this version is enabled above but not running yet
+	for u in $units; do
+		if systemctl is-enabled --quiet $u; then systemctl start $u; fi
+	done
+fi

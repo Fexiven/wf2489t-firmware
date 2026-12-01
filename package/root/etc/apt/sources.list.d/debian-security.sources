@@ -1,0 +1,14 @@
+# Debian security and stable updates for trixie (the image's sources.list has
+# only the release itself). unattended-upgrades installs the security updates
+# every day; trixie-updates comes with apt upgrade.
+# No Signed-By: like the image's sources.list, the keys come from
+# debian-archive-keyring in /etc/apt/trusted.gpg.d.
+Types: deb
+URIs: https://deb.debian.org/debian
+Suites: trixie-updates
+Components: main non-free-firmware
+
+Types: deb
+URIs: https://security.debian.org/debian-security
+Suites: trixie-security
+Components: main non-free-firmware
