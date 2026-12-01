@@ -12,6 +12,6 @@ Depends: linux-image-wf2489t, u-boot-menu, firmware-realtek, wpasupplicant, iw,
  python3, python3-numpy, v4l-utils, plymouth, plymouth-themes, desktop-base,
  mesa-teflon-rk3576, wf2489t-person-runtime
 Description: WF2489T wall tablet: Home Assistant kiosk and board support
- Boot splash (Debian's own theme), kiosk (labwc, wf2489t-kiosk, squeekboard) on the display, LED ring and ambient
- light sensor and a camera person sensor (on the NPU) in Home Assistant via MQTT, Ethernet and
+ Boot splash (Debian's own theme), kiosk (labwc, wf2489t-kiosk, squeekboard) on the display, a camera person
+ sensor (on the NPU) in Home Assistant via MQTT, Ethernet and
  Wi-Fi via DHCP, and the kernel for the board. Kiosk settings: /etc/default/kiosk.

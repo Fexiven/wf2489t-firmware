@@ -20,7 +20,14 @@ u-boot-update
 # Wi-Fi is mainline brcmfmac now: drop the local workaround that kept the
 # earlier bcmdhd driver from loading (it was created by hand, not packaged)
 rm -f /etc/modprobe.d/wf2489t-no-wifi.conf
-units="kiosk.service wf2489t-mqtt.service wf2489t-person.service"
+units="kiosk.service wf2489t-person.service"
+# wf2489t-mqtt (LED ring, light sensor, temperature in Home Assistant) is part
+# of the kiosk app now: stop it and drop its enable link (its last LED setting,
+# /var/lib/wf2489t-led/state, is the app's first one)
+if [ -n "$2" ]; then
+	[ -d /run/systemd/system ] && systemctl stop wf2489t-mqtt.service 2>/dev/null || true
+	deb-systemd-helper purge wf2489t-mqtt.service >/dev/null 2>&1 || true
+fi
 # enable each unit once (also units added by an upgrade); a unit disabled
 # later by hand stays disabled
 for u in $units; do
@@ -44,6 +51,9 @@ elif [ -d /run/systemd/system ]; then
 	# upgrade on the running tablet
 	systemctl daemon-reload
 	udevadm control --reload || true
+	# the LED ring's group permission (70-wf2489t-led.rules), before the kiosk restarts
+	udevadm trigger --action=add --subsystem-match=leds --sysname-match=rgb:status || true
+	udevadm settle -t 5 || true
 	systemctl try-restart $units
 	# a service new in this version is enabled above but not running yet
 	for u in $units; do

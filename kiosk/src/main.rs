@@ -1,7 +1,8 @@
 // WF2489T kiosk: Home Assistant in a WebKitGTK window (Tauri 2), a gear button that
-// opens a bundled settings page (second window), backlight control, MQTT device.
+// opens a bundled settings page (second window), backlight and LED ring control, MQTT device.
 mod conf;
 mod display;
+mod led;
 mod mqtt;
 mod net;
 mod person;
@@ -144,6 +145,8 @@ async fn get_state(k: State<'_, Arc<Kiosk>>) -> Result<Value, String> {
         "kernel": display::rd("/proc/sys/kernel/osrelease"), "uboot": display::rd("/proc/device-tree/chosen/u-boot,version").trim_end_matches('\0').to_string(), "debian": display::rd("/etc/debian_version"),
         "serial": display::rd("/sys/firmware/devicetree/base/serial-number").trim_end_matches('\0'),
         "mem": mem(), "disk": disk("/"), "person": person_json(&c),
+        "led": {"present": led::present(), "on": c.led.on, "rgb": c.led.rgb, "brightness": c.led.brightness,
+            "dim": c.led.dim, "flash": c.led.flash},
     }))
 }
 
@@ -208,6 +211,20 @@ fn disk(path: &str) -> [u64; 2] {
 
 #[tauri::command]
 fn set_brightness(k: State<Arc<Kiosk>>, percent: f64, save: bool) { k.set_percent(percent, save) }
+
+/// LED ring: any of on/off, colour, brightness (1..255), the automatic modes;
+/// save = false while a slider moves (saved when it is let go)
+#[tauri::command]
+fn set_led(k: State<Arc<Kiosk>>, on: Option<bool>, rgb: Option<[u8; 3]>, brightness: Option<u8>, dim: Option<bool>,
+    flash: Option<bool>, save: bool) {
+    let mut c = k.conf.lock().unwrap();
+    if let Some(v) = on { c.led.on = v }
+    if let Some(v) = rgb { c.led.rgb = v }
+    if let Some(v) = brightness { c.led.brightness = v.max(1) }
+    if let Some(v) = dim { c.led.dim = v }
+    if let Some(v) = flash { c.led.flash = v }
+    if save { c.save() }
+}
 
 #[tauri::command]
 fn set_auto(k: State<Arc<Kiosk>>, on: bool) { k.set_auto(on) }
@@ -339,7 +356,7 @@ fn main() {
         .manage(k)
         .invoke_handler(tauri::generate_handler![open_settings, close_settings, get_state, set_brightness,
             set_auto, set_timeout, set_url, reload, set_pin, check_pin, zigbee_status, zigbee_mode, zigbee_cmd, zigbee_tx, set_country,
-            screen_off, set_zoom, restart_app, reboot, updates, get_person, set_person])
+            screen_off, set_zoom, restart_app, reboot, updates, get_person, set_person, set_led])
         .setup(move |app| {
             // the Country setting's Wi-Fi regulatory domain, at every start (only here,
             // and only with a Wi-Fi adapter: see net::set_reg)
@@ -358,6 +375,7 @@ fn main() {
                 .visible(false).build()?;
             webkit_hooks(app.handle());
             display::start(k2.clone());
+            led::start(k2.clone());
             mqtt::start(app.handle().clone(), k2.clone());
             Ok(())
         })

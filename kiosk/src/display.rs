@@ -50,7 +50,7 @@ impl Disp {
     }
 }
 
-fn find_als() -> Option<(String, f64)> {
+pub fn find_als() -> Option<(String, f64)> {
     let dir = std::fs::read_dir("/sys/bus/iio/devices").ok()?.flatten()
         .map(|e| e.path().to_string_lossy().into_owned())
         .find(|p| rd(&format!("{p}/name")) == "stk3310")?;

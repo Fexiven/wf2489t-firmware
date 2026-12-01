@@ -24,6 +24,7 @@ const P = {
   restart: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/>',
   power: '<path d="M12 3v8"/><path d="M6.5 6.5a8 8 0 1 0 11 0"/>',
   person: '<circle cx="12" cy="7.5" r="3.8"/><path d="M4.5 20.5c.8-4.2 3.8-6.5 7.5-6.5s6.7 2.3 7.5 6.5"/>',
+  led: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v1.5M12 21v1.5M1.5 12H3M21 12h1.5"/>',
   screen: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/>',
 };
 const ic = (n, style = '') => `<svg class="i" viewBox="0 0 24 24"${style ? ` style="${style}"` : ''}>${P[n]}</svg>`;
@@ -44,6 +45,24 @@ const countryName = c => (COUNTRIES.find(x => x[0] === c) || [c, c])[1];
 const SENS = [['low', 'Low', 0.65], ['medium', 'Medium', 0.5], ['high', 'High', 0.4]];
 const sensOf = t => (SENS.find(x => Math.abs(x[2] - t) < 0.005) || [null])[0];
 const pct = v => Math.round((v || 0) * 100) + ' %';
+// LED ring colours (warm white: about 2700 K on this LED)
+const LEDC = [['White', [255, 255, 255]], ['Warm white', [255, 147, 41]], ['Red', [255, 0, 0]], ['Orange', [255, 96, 0]],
+  ['Green', [0, 255, 0]], ['Cyan', [0, 255, 255]], ['Blue', [0, 0, 255]], ['Purple', [160, 0, 255]]];
+const same = (a, b) => a.every((v, i) => v === b[i]);
+const ledName = c => (LEDC.find(x => same(x[1], c)) || ['Custom colour'])[0];
+const rgbCss = c => `rgb(${c.join(',')})`;
+const ledPct = b => Math.max(1, Math.round(b / 2.55));
+// hue 0..359 <-> fully saturated colour
+function hueRgb(h) {
+  const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - Math.max(0, Math.min(k, 4 - k, 1)))); };
+  return [f(5), f(3), f(1)];
+}
+function rgbHue([r, g, b]) {
+  const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+  if (!d) return 0;
+  const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return Math.round((h * 60 + 360) % 360);
+}
 
 // ---------- small helpers ----------
 const tap = fn => `class="row tap" onclick="${fn}"`;
@@ -84,6 +103,12 @@ const zbRunning = () => Z && (Z.active === 'active' || Z.active === 'activating'
 const CATS = [
   { id: 'display', name: 'Display', icon: 'display', hue: '#f9a825',
     sum: () => (S.auto && S.lux != null ? `Automatic · ${S.brightness} %` : `${S.brightness} %`) + (S.timeout ? ` · off after ${S.timeout} min` : '') },
+  { id: 'led', name: 'LED ring', icon: 'led', hue: '#ec407a', sum: () => {
+    const l = S.led;
+    if (!l.present) return 'Not found';
+    if (!l.on) return dot('') + 'Off';
+    return `<span class="dot" style="background:${rgbCss(l.rgb)}"></span>${ledName(l.rgb)} · ${ledPct(l.brightness)} %` + (l.dim ? ' · dims' : '');
+  } },
   { id: 'ha', name: 'Home Assistant', icon: 'ha', hue: '#03a9f4',
     sum: () => { let h = S.url; try { h = new URL(S.url).host; } catch (e) { /* keep */ } return esc(h); } },
   { id: 'net', name: 'Network', icon: 'net', hue: '#26a69a', sum: () => {
@@ -132,6 +157,27 @@ const PAGES = {
       ${row('Turn the screen off now', 'For cleaning the glass · a touch turns it on again',
         `<button class="btn" onclick="call('screen_off')">${ic('screen')} Turn off</button>`, `class="row ${S.touch ? '' : 'off'}"`)}`) }),
 
+  led: () => {
+    const l = S.led;
+    if (!l.present) return { title: 'LED ring', html: `<div class="card">${empty('led', 'No LED ring found', 'This tablet has no RGB LED ring (/sys/class/leds/rgb:status).')}</div>` };
+    const p = ledPct(l.brightness), h = rgbHue(l.rgb);
+    return { title: 'LED ring', html:
+      group('', row('LED ring', l.on ? `${ledName(l.rgb)} · ${p} %` : 'Off · choosing a colour turns it on',
+        `<span class="ledprev" id="ledprev" style="background:${l.on ? rgbCss(l.rgb) : '#333'}"></span>` + sw(l.on), tap('ledSet({ on: !S.led.on })'))) +
+      group('Colour', `<div class="row col"><div class="swatches">${LEDC.map(([n, c]) =>
+          `<button class="swatch ${same(c, l.rgb) ? 'on' : ''}" onclick="ledSet({ on: true, rgb: [${c}] })"><i style="background:${rgbCss(c)}"></i>${n}</button>`).join('')}</div></div>
+        <div class="row col"><div class="t">Any colour<div class="sub">Slide along the colours</div></div>
+          <div class="slider"><input id="hue" class="hue" type="range" min="0" max="359" value="${h}"
+            oninput="ledHue(this)" onchange="ledHueDone(this)" aria-label="Colour"></div></div>`) +
+      group('Brightness', `<div class="row col"><div class="slider"><input id="ledb" type="range" min="1" max="100" value="${p}" style="--p:${p}%"
+          oninput="ledBright(this)" onchange="ledBrightDone(this)" aria-label="LED brightness"><span class="bv" id="ledbv">${p} %</span></div></div>`) +
+      group('Automatic', row('Dim with the room light', S.lux == null ? 'No light sensor found' : 'Darker in a dark room, up to the brightness above in daylight',
+          sw(l.dim), S.lux == null ? 'class="row off"' : tap('ledSet({ dim: !S.led.dim })')) +
+        row('Flash when someone comes in', S.person.enabled ? 'Full brightness for 2 seconds when the person sensor starts seeing someone'
+          : 'Needs the person sensor (it is off)', sw(l.flash), tap('ledSet({ flash: !S.led.flash })'))) +
+      `<div class="note">Home Assistant shows the ring as the light “LED ring” of the device WF2489T Kiosk. While the tablet starts, the ring shows the start-up colours (green: starting).</div>` };
+  },
+
   ha: () => ({ title: 'Home Assistant', html:
     group('Address', `
       <div class="row col"><div class="field"><input id="url" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"
@@ -146,7 +192,7 @@ const PAGES = {
     group('Connection', S.mqtt
       ? row('MQTT', `${esc(S.mqtt)} · device ${esc(S.mqtt_id)}${['connected', 'connecting', 'off'].includes(S.mqtt_state) ? '' : `<br>${esc(S.mqtt_state)}`}`,
           S.mqtt_state === 'connected' ? chip('ok', 'Connected') : S.mqtt_state === 'connecting' ? chip('warn', 'Connecting') : chip('err', 'Not connected'))
-        + row('Shown in Home Assistant as', 'WF2489T Kiosk: display, brightness, auto brightness, reload, page address')
+        + row('Shown in Home Assistant as', 'WF2489T Kiosk: display, brightness, auto brightness, reload, page address, LED ring, ambient light, processor temperature')
       : row('MQTT', 'Not set up (KIOSK_MQTT_URL in /etc/default/kiosk)', chip('', 'MQTT off'))) }),
 
   net: () => {
@@ -379,6 +425,29 @@ function brightDone(el) { dragging = false; call('set_brightness', { percent: +e
 function setAuto() { S.auto = !S.auto; render(true); call('set_auto', { on: S.auto }).catch(fail); }
 function setTimeoutMin(m) { S.timeout = m; render(true); call('set_timeout', { minutes: m }).catch(fail); }
 function setZoom(p) { S.zoom = p; render(true); call('set_zoom', { percent: p }).catch(fail); }
+// LED ring
+function ledSet(o, save = true) {
+  Object.assign(S.led, o);
+  if (save) render(true);
+  call('set_led', { ...o, save }).catch(fail);
+}
+function ledHue(el) {
+  dragging = true;
+  const c = hueRgb(+el.value);
+  S.led.on = true; S.led.rgb = c;
+  const pv = $('ledprev'); if (pv) pv.style.background = rgbCss(c);
+  document.querySelectorAll('.swatch.on').forEach(e => e.classList.remove('on'));
+  call('set_led', { on: true, rgb: c, save: false }).catch(fail);
+}
+function ledHueDone(el) { dragging = false; ledSet({ on: true, rgb: hueRgb(+el.value) }); }
+function ledBright(el) {
+  dragging = true;
+  el.style.setProperty('--p', el.value + '%'); $('ledbv').textContent = el.value + ' %';
+  const b = Math.max(1, Math.round(el.value * 2.55));
+  S.led.on = true; S.led.brightness = b;
+  call('set_led', { on: true, brightness: b, save: false }).catch(fail);
+}
+function ledBrightDone(el) { dragging = false; ledSet({ on: true, brightness: Math.max(1, Math.round(el.value * 2.55)) }); }
 // person sensor
 async function personSet(o) {
   Object.assign(S.person, o); render(true);

@@ -10,6 +10,7 @@ Depends: libc6 (>= 2.39), libcairo2 (>= 1.10.0), libdbus-1-3 (>= 1.10), libgcc-s
  iw, sudo
 Description: Home Assistant kiosk app for the WF2489T
  Home Assistant in a WebKitGTK window with a settings page (brightness, auto
- brightness from the light sensor, screen timeout, URL, PIN, network, Zigbee),
- a Home Assistant device over MQTT, and the Zigbee router service
+ brightness from the light sensor, screen timeout, URL, PIN, LED ring, network,
+ Zigbee), a Home Assistant device over MQTT (display, LED ring, light sensor,
+ temperature), and the Zigbee router service
  (wf2489t-zigbee.service, /usr/bin/wf2489t-zigbee, installed disabled).

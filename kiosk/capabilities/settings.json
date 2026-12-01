@@ -7,6 +7,6 @@
     "allow-set-timeout", "allow-set-url", "allow-reload", "allow-set-pin", "allow-check-pin",
     "allow-zigbee-status", "allow-zigbee-mode", "allow-zigbee-cmd", "allow-zigbee-tx", "allow-set-country",
     "allow-screen-off", "allow-set-zoom", "allow-restart-app", "allow-reboot", "allow-updates",
-    "allow-get-person", "allow-set-person"
+    "allow-get-person", "allow-set-person", "allow-set-led"
   ]
 }

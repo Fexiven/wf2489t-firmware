@@ -9,8 +9,8 @@ manufacturer "Electron".
 
 On the tablet: U-Boot → Debian → `kiosk.service` (labwc + the kiosk app
 `wf2489t-kiosk` + the on-screen keyboard squeekboard), next to the services for
-the LED ring, light sensor and temperature (`wf2489t-mqtt`), the person sensor
-on the NPU (`wf2489t-person`) and the Zigbee router (`wf2489t-zigbee`).
+the person sensor on the NPU (`wf2489t-person`) and the Zigbee router
+(`wf2489t-zigbee`).
 
 ## Hardware
 
@@ -107,7 +107,7 @@ overwritten).
 
 | Package | Contents |
 | --- | --- |
-| `wf2489t` | kiosk session (labwc, squeekboard), `wf2489t-mqtt` (LED ring, light sensor, temperature), `wf2489t-person`, udev and sudo rules, network (systemd-networkd, Ethernet preferred), watchdog; depends on everything below |
+| `wf2489t` | kiosk session (labwc, squeekboard), `wf2489t-person`, udev and sudo rules, network (systemd-networkd, Ethernet preferred), watchdog; depends on everything below |
 | `wf2489t-kiosk` | the kiosk app and the Zigbee router `wf2489t-zigbee` |
 | `linux-image-wf2489t` | the current kernel and the Wi-Fi firmware |
 | `brcmfmac4381-firmware` | BCM4381 Wi-Fi firmware from Radxa's rkwifibt (20.27.93), pinned, as `brcm/brcmfmac4381-sdio.*` |
@@ -121,10 +121,12 @@ second boot entry, and `apt autoremove` removes older ones.
 **Kiosk app** (`kiosk/`, Rust with [Tauri 2](https://tauri.app) on WebKitGTK):
 Home Assistant in a maximized window, so the on-screen keyboard shrinks it
 instead of covering the page. A gear button opens the settings page:
-brightness and auto brightness, screen timeout, URL, PIN, network status,
-Zigbee. The app is a Home Assistant device over MQTT (`wf2489t-<MAC>-kiosk`;
-`wf2489t-kiosk --mqtt-remove` deletes its entities); the services add the LED
-ring, light sensor, temperature, person sensor and NPU diagnostics to it. The
+brightness and auto brightness, screen timeout, URL, PIN, LED ring (colour,
+brightness, dim with the room light, flash when someone comes in), network
+status, Zigbee. The app is a Home Assistant device over MQTT
+(`wf2489t-<MAC>-kiosk`: display, LED ring, light sensor, temperature;
+`wf2489t-kiosk --mqtt-remove` deletes its entities); the person sensor service
+adds the person sensor and NPU diagnostics to it. The
 screen turns on when the person sensor sees someone and off after the screen
 timeout with nobody seen and no touch.
 

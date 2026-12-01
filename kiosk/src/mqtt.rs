@@ -6,11 +6,17 @@
 //   homeassistant/switch/<id>/auto_brightness/config Auto brightness
 //   homeassistant/button/<id>/reload/config          Reload
 //   homeassistant/text/<id>/page_url/config          Page URL
+//   homeassistant/light/<id>/led/config              LED ring (JSON schema: on/off, RGB, brightness)
+//   homeassistant/sensor/<id>/ambient_light/config   Ambient light (lx; only with the light sensor)
+//   homeassistant/sensor/<id>/soc_temperature/config Processor temperature (thermal zone package-thermal)
 //   wf2489t/<id>/availability                        online / offline (last will)
-//   wf2489t/<id>/display/power/state, display/brightness/state, auto_brightness/state, page_url/state
+//   wf2489t/<id>/display/power/state, display/brightness/state, auto_brightness/state, page_url/state,
+//   led_ring/state, ambient_light/state, soc_temperature/state
 // Commands (not retained): wf2489t/<id>/display/power/set (ON/OFF, also sent by
 //   wf2489t-person), display/brightness/set, auto_brightness/set (ON/OFF),
-//   reload/press, page_url/set
+//   reload/press, page_url/set, led_ring/set (JSON)
+// The LED ring was a template light of the earlier wf2489t-mqtt service
+// (homeassistant/light/<id>/led_ring/config): a retained config there is cleared.
 use crate::display::rd;
 use crate::Kiosk;
 use rumqttc::{Client, Event, LastWill, MqttOptions, Packet, QoS};
@@ -50,8 +56,19 @@ fn options(suffix: &str) -> Option<MqttOptions> {
     Some(o)
 }
 
-const ENTITIES: [(&str, &str); 4] =
-    [("light", "display"), ("switch", "auto_brightness"), ("button", "reload"), ("text", "page_url")];
+const ENTITIES: [(&str, &str); 7] =
+    [("light", "display"), ("switch", "auto_brightness"), ("button", "reload"), ("text", "page_url"),
+     ("light", "led"), ("sensor", "ambient_light"), ("sensor", "soc_temperature")];
+const STATES: [&str; 8] = ["display/power/state", "display/brightness/state", "auto_brightness/state", "page_url/state",
+    "led_ring/state", "ambient_light/state", "soc_temperature/state", "availability"];
+const OLD_LED: &str = "led_ring/config"; // under homeassistant/light/<id>/
+
+/// processor temperature in °C (thermal zone package-thermal)
+fn soc_temp() -> Option<i64> {
+    std::fs::read_dir("/sys/class/thermal").ok()?.flatten().map(|e| e.path().display().to_string())
+        .find(|p| rd(&format!("{p}/type")) == "package-thermal")
+        .and_then(|p| rd(&format!("{p}/temp")).parse::<i64>().ok()).map(|t| t / 1000)
+}
 
 fn discovery(id: &str) -> Vec<(String, String)> {
     let b = format!("wf2489t/{id}");
@@ -75,6 +92,22 @@ fn discovery(id: &str) -> Vec<(String, String)> {
     add("button", "reload", "Reload", json!({"icon": "mdi:refresh", "command_topic": format!("{b}/reload/press")}));
     add("text", "page_url", "Page URL", json!({"icon": "mdi:web", "pattern": "https?://.*", "max": 255,
         "command_topic": format!("{b}/page_url/set"), "state_topic": format!("{b}/page_url/state")}));
+    if crate::led::present() {
+        add("light", "led", "LED ring", json!({"icon": "mdi:led-strip-variant", "schema": "json",
+            "command_topic": format!("{b}/led_ring/set"), "state_topic": format!("{b}/led_ring/state"),
+            "supported_color_modes": ["rgb"]}));
+    }
+    // the same ids as the earlier wf2489t-mqtt service: the entities stay as they were
+    if crate::display::find_als().is_some() {
+        add("sensor", "ambient_light", "Ambient Light", json!({"object_id": format!("{id}_ambient_light"),
+            "device_class": "illuminance", "unit_of_measurement": "lx", "state_class": "measurement",
+            "state_topic": format!("{b}/ambient_light/state")}));
+    }
+    if soc_temp().is_some() {
+        add("sensor", "soc_temperature", "Processor Temperature", json!({"object_id": format!("{id}_processor_temperature"),
+            "device_class": "temperature", "unit_of_measurement": "°C", "state_class": "measurement", "icon": "mdi:radiator",
+            "state_topic": format!("{b}/soc_temperature/state")}));
+    }
     v
 }
 
@@ -84,16 +117,24 @@ pub fn start(app: AppHandle, k: Arc<Kiosk>) {
     let Some(mut o) = options("") else { eprintln!("no KIOSK_MQTT_URL: no MQTT"); return };
     k.set_mqtt("connecting");
     let id = device_id();
+    let id2 = id.clone();
     let b = format!("wf2489t/{id}");
     o.set_last_will(LastWill::new(format!("{b}/availability"), "offline", QoS::AtLeastOnce, true));
     let (client, mut conn) = Client::new(o, 50);
     let fresh = Arc::new(AtomicBool::new(false));
 
     // publisher: everything after (re)connecting, then changed states every 2 s
+    // (light and temperature every 10 s)
     let (c2, f2, b2, app2, k2) = (client.clone(), fresh.clone(), b.clone(), app.clone(), k.clone());
     std::thread::spawn(move || {
         let mut last: Vec<String> = vec![];
+        let (mut tick, mut slow) = (0u32, [String::new(), String::new()]);
         loop {
+            if tick % 5 == 0 {
+                let lux = k2.disp.lock().unwrap().lux;
+                slow = [lux.map(|l| format!("{l:.1}")).unwrap_or_default(), soc_temp().map(|t| t.to_string()).unwrap_or_default()];
+            }
+            tick = tick.wrapping_add(1);
             if f2.swap(false, Ordering::Relaxed) {
                 for (t, m) in discovery(&id) { let _ = c2.publish(t, QoS::AtLeastOnce, true, m); }
                 let _ = c2.publish(format!("{b2}/availability"), QoS::AtLeastOnce, true, "online");
@@ -102,10 +143,10 @@ pub fn start(app: AppHandle, k: Arc<Kiosk>) {
             let url = app2.get_webview_window("main").and_then(|w| w.url().ok()).map(|u| u.as_str().chars().take(255).collect()).unwrap_or_default(); // HA text max
             let on = k2.disp.lock().unwrap().on;
             let auto = k2.conf.lock().unwrap().auto_brightness;
-            let now = vec![onoff(on), k2.percent().to_string(), onoff(auto), url];
-            let topics = ["display/power/state", "display/brightness/state", "auto_brightness/state", "page_url/state"];
-            for (i, t) in topics.iter().enumerate() {
-                if last.get(i) != Some(&now[i]) {
+            let led = crate::led::state_json(&k2.conf.lock().unwrap().led).to_string();
+            let now = vec![onoff(on), k2.percent().to_string(), onoff(auto), url, led, slow[0].clone(), slow[1].clone()];
+            for (i, t) in STATES[..now.len()].iter().enumerate() {
+                if !now[i].is_empty() && last.get(i) != Some(&now[i]) {
                     let _ = c2.publish(format!("{b2}/{t}"), QoS::AtLeastOnce, true, now[i].clone());
                 }
             }
@@ -120,10 +161,18 @@ pub fn start(app: AppHandle, k: Arc<Kiosk>) {
                 Ok(Event::Incoming(Packet::ConnAck(_))) => {
                     eprintln!("mqtt connected");
                     k.set_mqtt("connected");
-                    for t in ["display/power/set", "display/brightness/set", "auto_brightness/set", "reload/press", "page_url/set"] {
+                    for t in ["display/power/set", "display/brightness/set", "auto_brightness/set", "reload/press", "page_url/set", "led_ring/set"] {
                         let _ = client.subscribe(format!("{b}/{t}"), QoS::AtLeastOnce);
                     }
+                    // the earlier LED ring entity: its retained config arrives here and is cleared
+                    let _ = client.subscribe(format!("homeassistant/light/{id2}/{OLD_LED}"), QoS::AtLeastOnce);
                     fresh.store(true, Ordering::Relaxed);
+                }
+                Ok(Event::Incoming(Packet::Publish(p))) if p.topic.ends_with(OLD_LED) => {
+                    if !p.payload.is_empty() {
+                        eprintln!("clearing the old LED ring entity {}", p.topic);
+                        let _ = client.publish(p.topic.clone(), QoS::AtLeastOnce, true, "");
+                    }
                 }
                 Ok(Event::Incoming(Packet::Publish(p))) => {
                     let msg = String::from_utf8_lossy(&p.payload).trim().to_string();
@@ -136,6 +185,7 @@ pub fn start(app: AppHandle, k: Arc<Kiosk>) {
                         "auto_brightness/set" => k.set_auto(msg == "ON"),
                         "reload/press" => crate::reload_home(&app),
                         "page_url/set" => crate::navigate(&app, &msg),
+                        "led_ring/set" => crate::led::command(&k, &msg),
                         _ => {}
                     }
                 }
@@ -152,9 +202,8 @@ pub fn remove() {
     let id = device_id();
     let b = format!("wf2489t/{id}");
     let mut topics: Vec<String> = ENTITIES.iter().map(|(k, o)| format!("homeassistant/{k}/{id}/{o}/config")).collect();
-    for t in ["availability", "display/power/state", "display/brightness/state", "auto_brightness/state", "page_url/state"] {
-        topics.push(format!("{b}/{t}"));
-    }
+    topics.push(format!("homeassistant/light/{id}/{OLD_LED}"));
+    for t in STATES { topics.push(format!("{b}/{t}")) }
     let (client, mut conn) = Client::new(o, 50);
     for t in &topics { client.publish(t.as_str(), QoS::AtLeastOnce, true, "").unwrap(); }
     let mut acked = 0;

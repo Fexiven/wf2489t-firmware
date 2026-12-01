@@ -1,6 +1,6 @@
 #!/bin/sh
 set -e
-units="kiosk.service wf2489t-mqtt.service wf2489t-person.service"
+units="kiosk.service wf2489t-person.service"
 case "$1" in
 remove)
 	deb-systemd-helper mask $units >/dev/null || true

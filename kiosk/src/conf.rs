@@ -1,6 +1,7 @@
 // App settings in ~/.config/wf2489t-kiosk.json. Empty url = KIOSK_URL from /etc/default/kiosk;
 // auto brightness starts as KIOSK_AUTO_BRIGHTNESS (yes unless "no") until changed here,
-// the person wake mode as KIOSK_PERSON_WAKE ("near", anything else = room).
+// the person wake mode as KIOSK_PERSON_WAKE ("near", anything else = room), the LED ring
+// as the earlier wf2489t-mqtt service left it (led.rs).
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -15,11 +16,12 @@ pub struct Conf {
     pub country: String,     // ISO code (DE, AT, CH, GB, US) or "00" = other: Zigbee power limits
     pub zoom: f64,           // page zoom of the Home Assistant window (1.0 = 100 %)
     pub person_wake: String, // screen on for a person "room" (anywhere in the picture) or only "near"
+    pub led: crate::led::LedConf, // LED ring (led.rs)
 }
 
 impl Default for Conf {
     fn default() -> Self {
-        Conf { url: String::new(), auto_brightness: std::env::var("KIOSK_AUTO_BRIGHTNESS").map_or(true, |v| v != "no"), brightness: 128.0, screen_off_min: default_screen_off(), pin: String::new(), country: "DE".into(), zoom: 1.0, person_wake: default_wake() }
+        Conf { url: String::new(), auto_brightness: std::env::var("KIOSK_AUTO_BRIGHTNESS").map_or(true, |v| v != "no"), brightness: 128.0, screen_off_min: default_screen_off(), pin: String::new(), country: "DE".into(), zoom: 1.0, person_wake: default_wake(), led: Default::default() }
     }
 }
 

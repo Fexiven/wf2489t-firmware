@@ -79,6 +79,16 @@ input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 4
   background: linear-gradient(to right, var(--primary) var(--p, 50%), #3a3a3a var(--p, 50%)); }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 36px; height: 36px; border-radius: 50%; background: #fff; margin-top: -14px; border: 0; }
 
+.swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
+.swatch { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 0; border-radius: 14px; font-size: 16px; color: var(--dim); }
+.swatch:active { background: var(--raised); }
+.swatch i { width: 60px; height: 60px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); border: 4px solid var(--card); outline: 3px solid transparent; }
+.swatch.on { color: var(--text); }
+.swatch.on i { outline-color: var(--text); }
+input[type=range].hue::-webkit-slider-runnable-track { height: 20px; border-radius: 10px;
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+input[type=range].hue::-webkit-slider-thumb { margin-top: -8px; box-shadow: 0 0 0 3px rgba(0,0,0,.45); }
+.ledprev { width: 36px; height: 36px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
 .chip { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 17px; font-size: 17px;
   background: var(--raised); white-space: nowrap; vertical-align: middle; }
 .chip i { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); }
