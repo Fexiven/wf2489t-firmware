@@ -7,7 +7,6 @@
 #   wf2489t-person-runtime   LiteRT interpreter + model for the person sensor (person/)
 #   aic8800-firmware         Radxa, pinned
 #   bcmdhd-firmware          BCM4381 (AP6281S) Wi-Fi firmware, from Radxa, pinned
-#   touchkio                 Home Assistant kiosk app, pinned
 # Signed with the key in $WF2489T_SIGNING_KEY (armored secret key) if set;
 # CI publishes it on GitHub Pages. Runs in the build container.
 set -eu
@@ -32,10 +31,6 @@ AIC_VERSION=5.0+git20260123.5f7be68d-10
 fetch aic8800-firmware_${AIC_VERSION}_all.deb \
 	https://github.com/radxa-pkg/aic8800/releases/download/$AIC_VERSION/aic8800-firmware_${AIC_VERSION}_all.deb \
 	0b7c5e229a4214f738e260cfdca45dc934abb5079890c709346577126dba94f8
-TK_VERSION=1.6.0
-fetch touchkio_${TK_VERSION}_arm64.deb \
-	https://github.com/leukipp/touchkio/releases/download/v$TK_VERSION/touchkio_${TK_VERSION}_arm64.deb \
-	24ef7856a6e9d7ac66201015b2d2895bc642d1ea9d86d957f9142df28958891f
 # BCM4381 (AP6281S) Wi-Fi firmware for the bcmdhd driver (kernel/build.sh):
 # Radxa's rkwifibt files at a pinned commit, packaged here (no blobs in git)
 RKW=b61a1e8499a4f1956ef417cbcfaa6c2cf805ce08

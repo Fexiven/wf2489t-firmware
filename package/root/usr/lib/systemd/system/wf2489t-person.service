@@ -13,6 +13,8 @@ SupplementaryGroups=video render
 CPUAffinity=4-7
 Restart=on-failure
 RestartSec=10
+# /run/wf2489t-person/state: room/near for the kiosk app (it switches the screen)
+RuntimeDirectory=wf2489t-person
 
 [Install]
 WantedBy=multi-user.target

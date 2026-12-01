@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 # Person sensor from the front camera (GC5035) for Home Assistant, attached to
-# TouchKio's device (MQTT discovery). EfficientDet-Lite0 (COCO, int8) on the NPU
+# the kiosk app's device "WF2489T Kiosk" (MQTT discovery). EfficientDet-Lite0 (COCO, int8) on the NPU
 # through Mesa's Teflon delegate (mesa-teflon-rk3576) checks a frame every
 # second, every 0.5 s for 10 s after a person was seen. Nothing runs on the CPU:
 # without the NPU, delegate or model the service logs one line, marks the
@@ -11,10 +11,10 @@
 # least KIOSK_PERSON_NEAR of the frame height), Person count, Person score, and
 # every 30 s NPU load (from the rocket driver's fdinfo), NPU clock, NPU
 # temperature and the time per check.
-# Display: off after KIOSK_PERSON_SCREEN_OFF s without a person, on again with
-# KIOSK_PERSON_WAKE = person (a person in the room) | near.
-# Settings from /etc/default/kiosk (KIOSK_MQTT_*, KIOSK_PERSON_*; the older
-# KIOSK_MOTION and KIOSK_MOTION_SCREEN_OFF are used when the new ones are unset).
+# Local state for the kiosk app, which owns the screen (on when a person is seen,
+# off after its timeout): /run/wf2489t-person/state, {"room": .., "near": ..,
+# "updated": unix time}, written (atomically) on every change. MQTT only when
+# KIOSK_MQTT_URL is set. Settings from /etc/default/kiosk (KIOSK_MQTT_*, KIOSK_PERSON*).
 import glob
 import os
 import signal
@@ -34,7 +34,7 @@ GAINS = ((0, 1.0), (2, 1.13), (3, 1.32), (4, 1.43), (5, 1.63), (6, 2.03), (7, 2.
 TEFLON = "/usr/lib/teflon-rk3576/libteflon.so"
 MODEL = "/usr/share/wf2489t/efficientdet_lite0_int8.tflite"
 env = os.environ.get
-PERSON = env("KIOSK_PERSON") or env("KIOSK_MOTION") or "yes"
+PERSON = env("KIOSK_PERSON") or "yes"
 THRESHOLD = float(env("KIOSK_PERSON_THRESHOLD") or 0.5)   # person score
 NEAR = float(env("KIOSK_PERSON_NEAR") or 0.40)             # box height / frame height for "near"
 P_HOLD = float(env("KIOSK_PERSON_HOLD") or 120)            # seconds "in room" after the last person
@@ -42,9 +42,7 @@ NEAR_HOLD = 10                                             # seconds "near" afte
 CONFIRM = 2                                                # checks in a row for "on"
 INTERVAL = 1.0                                             # seconds between checks
 FAST, FAST_FOR = 0.5, 10                                   # seconds between checks for 10 s after a person
-SCREEN_OFF = float(env("KIOSK_PERSON_SCREEN_OFF") or env("KIOSK_MOTION_SCREEN_OFF") or 300)
-                                                           # display off without a person (0 = never)
-WAKE = env("KIOSK_PERSON_WAKE") or "person"                # display on with: person (in room), near
+STATE = os.path.join(env("RUNTIME_DIRECTORY") or "/run/wf2489t-person", "state")  # for the kiosk app
 STATS_EVERY = 30                                           # seconds between NPU/check statistics
 
 
@@ -200,22 +198,21 @@ class Mqtt:
         args = ["-h", host, "-p", port or "1883"]
         if env("KIOSK_MQTT_USER"):
             args += ["-u", env("KIOSK_MQTT_USER"), "-P", env("KIOSK_MQTT_PASSWORD", "")]
-        # same device id as TouchKio: last 6 characters of the serial number
-        serial = open("/sys/firmware/devicetree/base/serial-number").read().strip("\0")
-        self.id = "rpi_" + "".join(ch for ch in serial[-6:].upper() if ch.isalnum())
+        # the kiosk app's device id (wf2489t-kiosk: MAC of end0, else the first interface)
+        net = "/sys/class/net/"
+        dev = "end0" if os.path.exists(net + "end0") else next(n for n in sorted(os.listdir(net)) if n != "lo")
+        self.id = "wf2489t-" + open(net + dev + "/address").read().strip().replace(":", "") + "-kiosk"
         self.args = args
 
     def discovery(self):
         i = self.id
         dev = f'"device":{{"identifiers":["{i}"]}}'
-        avail = f'"availability_topic":"touchkio/{i}/person/availability"'
-        self.pub(f"homeassistant/binary_sensor/{i}/motion/config", "")    # Motion entity, removed
-        self.pub(f"touchkio/{i}/motion/state", "")
+        avail = f'"availability_topic":"wf2489t/{i}/person/availability"'
         for key, name, cls in (("person_room", "Person in room", "occupancy"),
                                ("person_near", "Person near", "presence")):
             self.pub(f"homeassistant/binary_sensor/{i}/{key}/config",
                      f'{{"name":"{name}","unique_id":"{i}_{key}","object_id":"{i}_{key}",'
-                     f'"device_class":"{cls}","state_topic":"touchkio/{i}/{key}/state",{avail},{dev}}}')
+                     f'"device_class":"{cls}","state_topic":"wf2489t/{i}/{key}/state",{avail},{dev}}}')
         for key, name, unit, extra in (("load", "NPU load", "%", ""),
                                        ("freq", "NPU clock", "MHz", '"device_class":"frequency",'),
                                        ("temp", "NPU temperature", "°C", '"device_class":"temperature",'),
@@ -223,12 +220,12 @@ class Mqtt:
             self.pub(f"homeassistant/sensor/{i}/npu_{key}/config",
                      f'{{"name":"{name}","unique_id":"{i}_npu_{key}","object_id":"{i}_npu_{key}",'
                      f'"state_class":"measurement","entity_category":"diagnostic",{extra}'
-                     f'"state_topic":"touchkio/{i}/person/npu","value_template":"{{{{ value_json.{key} }}}}",'
+                     f'"state_topic":"wf2489t/{i}/person/npu","value_template":"{{{{ value_json.{key} }}}}",'
                      f'"unit_of_measurement":"{unit}",{avail},{dev}}}')
         for key, name, unit in (("count", "Person count", ""), ("score", "Person score", "%")):
             self.pub(f"homeassistant/sensor/{i}/person_{key}/config",
                      f'{{"name":"{name}","unique_id":"{i}_person_{key}","object_id":"{i}_person_{key}",'
-                     f'"state_class":"measurement","state_topic":"touchkio/{i}/person/info",'
+                     f'"state_class":"measurement","state_topic":"wf2489t/{i}/person/info",'
                      f'"value_template":"{{{{ value_json.{key} }}}}",'
                      + (f'"unit_of_measurement":"{unit}",' if unit else "") + f'{avail},{dev}}}')
 
@@ -238,21 +235,18 @@ class Mqtt:
                            check=False)
 
     def state(self, what, on):
-        self.pub(f"touchkio/{self.id}/{what}/state", "ON" if on else "OFF")
+        self.pub(f"wf2489t/{self.id}/{what}/state", "ON" if on else "OFF")
 
     def available(self, on):
-        self.pub(f"touchkio/{self.id}/person/availability", "online" if on else "offline")
+        self.pub(f"wf2489t/{self.id}/person/availability", "online" if on else "offline")
 
     def info(self, count, score):
-        self.pub(f"touchkio/{self.id}/person/info", f'{{"count":{count},"score":{round(score * 100)}}}')
+        self.pub(f"wf2489t/{self.id}/person/info", f'{{"count":{count},"score":{round(score * 100)}}}')
 
     def npu(self, stats):
-        self.pub(f"touchkio/{self.id}/person/npu",
+        self.pub(f"wf2489t/{self.id}/person/npu",
                  "{" + ",".join(f'"{k}":{"null" if v is None else v}' for k, v in stats.items()) + "}")
 
-    def display(self, on):
-        """TouchKio's display light (wlopm), so that Home Assistant sees the change too."""
-        self.pub(f"touchkio/{self.id}/display/power/set", "ON" if on else "OFF", retain=False)
 
 
 class Stats:
@@ -316,8 +310,7 @@ def load_detector():
     except Exception as e:                  # no NPU/delegate/model: nothing (never on the CPU)
         print(f"person sensor off: {e}", flush=True)
         return None
-    print(f"person sensor on the NPU: threshold {THRESHOLD}, near {NEAR}, wake {WAKE}, "
-          f"display off after {SCREEN_OFF:g} s", flush=True)
+    print(f"person sensor on the NPU: threshold {THRESHOLD}, near {NEAR}, state in {STATE}", flush=True)
     return det
 
 
@@ -335,13 +328,22 @@ def main():
         mqtt.available(False)
 
 
+def write_state(room, near):
+    """For the kiosk app: written to a temporary file and renamed, readable by all."""
+    tmp = STATE + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(f'{{"room":{str(room).lower()},"near":{str(near).lower()},"updated":{int(time.time())}}}\n')
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, STATE)
+
+
 def run(mqtt, det):
     cam = Sensor()
     stream = subprocess.Popen(["v4l2-ctl", "-d", "/dev/video0", "--stream-mmap", "--stream-count=0",
                                "--stream-to=-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     frame, settle = bytearray(FRAME), 2
     p = Presence(THRESHOLD)
-    screen_off = False
+    write_state(False, False)
     last_check = last_info = 0.0
     stats, last_stats = Stats(), time.monotonic()
     info = (-1, -1)
@@ -366,26 +368,20 @@ def run(mqtt, det):
         dets = det.run(det.small(raw), min(THRESHOLD, 0.2))
         stats.check(time.monotonic() - now)
         room, near = p.room, p.near
-        seen_near = p.update(now, dets)
+        p.update(now, dets)
         if p.room != room:
             mqtt.state("person_room", p.room)
         if p.near != near:
             mqtt.state("person_near", p.near)
+        if (p.room, p.near) != (room, near):
+            write_state(p.room, p.near)
         new = (p.count, round(p.best * 20) / 20)       # publish on count change, score in 5 % steps
         if new[0] != info[0] or (new != info and now - last_info > 5):
             info, last_info = new, now
             mqtt.info(p.count, p.best)
-        if screen_off and ((WAKE == "near" and seen_near) or (WAKE == "person" and p.room and p.count > 0)):
-            screen_off = False                         # only undo our own switch-off
-            mqtt.display(True)
-            settle = 10                                # the display lights the room: new exposure
         if now - last_stats >= STATS_EVERY:
             last_stats = now
             mqtt.npu(stats.take())
-        if SCREEN_OFF and not screen_off and now - p.last_seen > SCREEN_OFF:
-            screen_off = True
-            mqtt.display(False)
-            settle = 10
 
 
 if __name__ == "__main__":

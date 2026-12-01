@@ -1,8 +1,8 @@
 #!/bin/sh
-# Home Assistant entities for what TouchKio does not cover, attached to
-# TouchKio's device (MQTT discovery): the RGB LED ring as a light (template
-# schema), the ambient light sensor (STK3311; TouchKio only reads an IIO
-# device named "als") and the processor temperature. Broker settings from
+# Home Assistant entities for what the kiosk app does not cover, attached to
+# its device "WF2489T Kiosk" (MQTT discovery): the RGB LED ring as a light
+# (template schema), the ambient light sensor (STK3311) and the processor
+# temperature. Broker settings from
 # /etc/default/kiosk (KIOSK_MQTT_URL, KIOSK_MQTT_USER, KIOSK_MQTT_PASSWORD).
 set -u
 . /etc/default/kiosk
@@ -13,10 +13,10 @@ host=${hostport%%:*}; port=${hostport##*:}; [ "$port" = "$hostport" ] && port=18
 set -- -h "$host" -p "$port"
 [ -n "${KIOSK_MQTT_USER:-}" ] && set -- "$@" -u "$KIOSK_MQTT_USER" -P "${KIOSK_MQTT_PASSWORD:-}"
 
-# same device id as TouchKio: last 6 characters of the serial number
-serial=$(tr -d '\0' < /sys/firmware/devicetree/base/serial-number)
-id=rpi_$(printf %s "$serial" | tail -c 6 | tr a-z A-Z | tr -cd A-Z0-9)
-base=touchkio/$id/led_ring
+# the kiosk app's device id (wf2489t-kiosk: MAC of end0, else the first interface)
+dev=end0; [ -e /sys/class/net/end0 ] || dev=$(ls /sys/class/net | grep -vx lo | head -1)
+id=wf2489t-$(tr -d : < /sys/class/net/$dev/address)-kiosk
+base=wf2489t/$id/led_ring
 led=/sys/class/leds/rgb:status
 store=/var/lib/wf2489t-led/state            # on|off,brightness,red,green,blue
 mkdir -p "${store%/*}"
@@ -51,7 +51,7 @@ if [ -n "$als" ]; then
 	als=${als%/name}
 	cfg='{"name":"Ambient Light","unique_id":"ID_ambient_light","object_id":"ID_ambient_light",'
 	cfg=$cfg'"device_class":"illuminance","unit_of_measurement":"lx","state_class":"measurement",'
-	cfg=$cfg'"state_topic":"touchkio/ID/ambient_light/state","device":{"identifiers":["ID"]}}'
+	cfg=$cfg'"state_topic":"wf2489t/ID/ambient_light/state","device":{"identifiers":["ID"]}}'
 	mosquitto_pub "$@" -r -t "homeassistant/sensor/$id/ambient_light/config" \
 		-m "$(printf %s "$cfg" | sed "s/ID/$id/g")"
 	(last=
@@ -59,27 +59,26 @@ if [ -n "$als" ]; then
 		lux=$(awk -v r="$(cat "$als/in_illuminance_raw")" -v s="$(cat "$als/in_illuminance_scale")" \
 			'BEGIN { printf "%.1f", r * s }')
 		if [ "$lux" != "$last" ]; then
-			mosquitto_pub "$@" -r -t "touchkio/$id/ambient_light/state" -m "$lux" && last=$lux
+			mosquitto_pub "$@" -r -t "wf2489t/$id/ambient_light/state" -m "$lux" && last=$lux
 		fi
 		sleep 10
 	done) &
 fi
 
-# processor temperature (TouchKio only knows other thermal zone names, its own
-# sensor is disabled in kiosk-session): package-thermal, published on change
+# processor temperature (thermal zone package-thermal), published on change
 tz=$(grep -l -x package-thermal /sys/class/thermal/thermal_zone*/type 2>/dev/null | head -1)
 if [ -n "$tz" ]; then
 	tz=${tz%/type}
 	cfg='{"name":"Processor Temperature","unique_id":"ID_soc_temperature","object_id":"ID_processor_temperature",'
 	cfg=$cfg'"device_class":"temperature","unit_of_measurement":"°C","state_class":"measurement",'
-	cfg=$cfg'"icon":"mdi:radiator","state_topic":"touchkio/ID/soc_temperature/state","device":{"identifiers":["ID"]}}'
+	cfg=$cfg'"icon":"mdi:radiator","state_topic":"wf2489t/ID/soc_temperature/state","device":{"identifiers":["ID"]}}'
 	mosquitto_pub "$@" -r -t "homeassistant/sensor/$id/soc_temperature/config" \
 		-m "$(printf %s "$cfg" | sed "s/ID/$id/g")"
 	(last=
 	while :; do
 		t=$(($(cat "$tz/temp") / 1000))
 		if [ "$t" != "$last" ]; then
-			mosquitto_pub "$@" -r -t "touchkio/$id/soc_temperature/state" -m "$t" && last=$t
+			mosquitto_pub "$@" -r -t "wf2489t/$id/soc_temperature/state" -m "$t" && last=$t
 		fi
 		sleep 30
 	done) &

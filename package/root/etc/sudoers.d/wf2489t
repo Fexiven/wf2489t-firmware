@@ -1,3 +1,13 @@
-# TouchKio (user kiosk) may reboot and shut down the tablet from Home
-# Assistant, nothing else
-kiosk ALL=(root) NOPASSWD: /usr/sbin/reboot, /usr/sbin/shutdown
+# The kiosk app (user kiosk) may switch the Zigbee router on and off from its
+# settings page
+kiosk ALL=(root) NOPASSWD: /usr/bin/systemctl start wf2489t-zigbee.service, \
+	/usr/bin/systemctl stop wf2489t-zigbee.service, \
+	/usr/bin/systemctl enable wf2489t-zigbee.service, \
+	/usr/bin/systemctl disable wf2489t-zigbee.service
+# and set the Wi-Fi regulatory domain of its Country setting (exactly these
+# codes; the app does it once at start, only on units with Wi-Fi)
+kiosk ALL=(root) NOPASSWD: /usr/sbin/iw reg set DE, /usr/sbin/iw reg set AT, \
+	/usr/sbin/iw reg set CH, /usr/sbin/iw reg set GB, /usr/sbin/iw reg set US, \
+	/usr/sbin/iw reg set 00
+# and reboot the tablet (System, Reboot), nothing else
+kiosk ALL=(root) NOPASSWD: /usr/bin/systemctl reboot

@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
-<!-- Kiosk: no window decorations. TouchKio switches between fullscreen and
-     maximized itself (maximized while the on-screen keyboard is shown). -->
+<!-- Kiosk: no window decorations. The kiosk app's windows are maximized, so
+     the on-screen keyboard shrinks them instead of covering the page. -->
 <labwc_config>
   <core>
     <decoration>server</decoration>
