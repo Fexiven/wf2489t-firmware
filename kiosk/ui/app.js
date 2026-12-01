@@ -124,7 +124,7 @@ const PAGES = {
           oninput="bright(this)" onchange="brightDone(this)" aria-label="Brightness"><span class="bv" id="bv">${S.brightness} %</span></div></div>
       ${S.lux == null
         ? row('Automatic brightness', 'No light sensor found', sw(false), 'class="row off"')
-        : row('Automatic brightness', 'Follows the light in the room', chip('', `<span id="luxv">${S.lux.toFixed(S.lux < 10 ? 1 : 0)}</span> lx`) + sw(S.auto), tap('setAuto()'))}`) +
+        : row('Automatic brightness', 'Follows the light in the room', `<span class="chip"><i></i><span id="luxv">${S.lux.toFixed(S.lux < 10 ? 1 : 0)}</span> lx</span>` + sw(S.auto), tap('setAuto()'))}`) +
     group('Screen off', `
       <div class="row col ${S.touch ? '' : 'off'}"><div class="t">Turn the screen off after
         <div class="sub">${S.touch ? 'without a touch · a touch turns it on again (that touch does not reach Home Assistant)' : 'No touchscreen found: the screen could not be woken up again'}</div></div>
