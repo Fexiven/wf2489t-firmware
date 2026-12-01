@@ -248,7 +248,7 @@ const PAGES = {
       row('Reboot the tablet', 'Takes about a minute', `<button class="btn red" onclick="askReboot()">${ic('power')} Reboot</button>`)) }),
 
   about: () => ({ title: 'About', back: 'system', html:
-    group('Software', [['App version', S.version], ['Linux', S.kernel], ['Debian', S.debian]].map(([k, v]) => row(k, '', val(v || '–'))).join('')) +
+    group('Software', [['App version', S.version], ['U-Boot', S.uboot], ['Linux', S.kernel], ['Debian', S.debian]].map(([k, v]) => row(k, '', val(v || '–'))).join('')) +
     group('Device', [['Model', 'WF2489T'], ['Chip serial number', S.serial || '–'], ['Hostname', S.host], ['Home Assistant device id', S.mqtt_id],
       ['Memory', `${gb(S.mem[0])} of ${gb(S.mem[1])} used`], ['Storage', `${gb(S.disk[0])} of ${gb(S.disk[1])} used`]].map(([k, v]) => row(k, '', val(v))).join('')) +
     group('', row('Licences', 'Open-source software used on this tablet', chev, tap("go('lic')"))) }),

@@ -139,7 +139,7 @@ async fn get_state(k: State<'_, Arc<Kiosk>>) -> Result<Value, String> {
         "version": VERSION, "mqtt_id": mqtt::device_id(),
         "mqtt": std::env::var("KIOSK_MQTT_URL").unwrap_or_default(), "mqtt_state": k.mqtt.lock().unwrap().clone(),
         "zoom": (c.zoom * 100.0).round(), "gateway": net::gateway(),
-        "kernel": display::rd("/proc/sys/kernel/osrelease"), "debian": display::rd("/etc/debian_version"),
+        "kernel": display::rd("/proc/sys/kernel/osrelease"), "uboot": display::rd("/proc/device-tree/chosen/u-boot,version").trim_end_matches('\0').to_string(), "debian": display::rd("/etc/debian_version"),
         "serial": display::rd("/sys/firmware/devicetree/base/serial-number").trim_end_matches('\0'),
         "mem": mem(), "disk": disk("/"),
     }))
