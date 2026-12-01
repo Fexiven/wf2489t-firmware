@@ -29,6 +29,12 @@ for u in $units; do
 		deb-systemd-helper update-state $u
 	fi
 done
+# tablets that had the NetworkManager test version (dropped, 20261201): its guard
+# file kept NetworkManager away from all devices, networkd stayed in charge; keep
+# NetworkManager switched off
+if [ -e /etc/NetworkManager/conf.d/99-wf2489t-migrating.conf ]; then
+	systemctl disable NetworkManager.service 2>/dev/null || true
+fi
 if [ -z "$2" ]; then
 	# first install
 	systemctl enable systemd-networkd.service systemd-resolved.service systemd-timesyncd.service
