@@ -1,0 +1,10 @@
+#!/bin/sh
+# wf2489t-zigbee.service stays as it is: disabled on a new install (switched on
+# in the settings page), enabled where the owner switched it on. An upgrade
+# restarts it only if it is running, so it uses the new binary.
+set -e
+[ "$1" = configure ] || exit 0
+if [ -d /run/systemd/system ]; then
+	systemctl daemon-reload
+	systemctl try-restart wf2489t-zigbee.service
+fi

@@ -1,0 +1,4 @@
+#!/bin/sh
+set -e
+[ "$1" = purge ] || exit 0
+rm -rf /var/lib/wf2489t-zigbee

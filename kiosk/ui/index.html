@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tablet settings</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <aside id="left">
+    <header>
+      <button class="back-ha" onclick="closeSettings()">
+        <svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Home Assistant</button>
+      <h1>Settings</h1>
+    </header>
+    <nav id="cats"></nav>
+  </aside>
+  <main id="right">
+    <div id="ptop">
+      <button class="crumb" id="crumb" hidden onclick="goBack()">
+        <svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span></span></button>
+      <div id="ptitle"></div>
+      <div id="pdesc" hidden></div>
+    </div>
+    <div id="scroll"><div id="content"></div></div>
+  </main>
+</div>
+<div id="overlay"></div>
+<div id="lockov"></div>
+<div id="toast" hidden onclick="this.hidden = true"></div>
+<script src="app.js"></script>
+</body>
+</html>
