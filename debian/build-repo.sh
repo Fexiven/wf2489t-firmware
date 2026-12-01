@@ -1,6 +1,7 @@
 #!/bin/sh
 # The apt repository (flat, signed) for the tablet, in out/repo:
 #   wf2489t                  board support + kiosk (package/)
+#   wf2489t-kiosk            the kiosk app (kiosk/)
 #   linux-image-wf2489t ...  kernel and Wi-Fi driver (make kernel)
 #   mesa-teflon-rk3576       Mesa Teflon delegate for the NPU (teflon/)
 #   wf2489t-person-runtime   LiteRT interpreter + model for the person sensor (person/)
@@ -16,6 +17,8 @@ rm -rf out/repo && mkdir -p out/repo build/dl
 sh package/build.sh
 sh teflon/build.sh
 sh person/build.sh
+sh kiosk/build.sh
+cp out/kiosk/*.deb out/repo/
 cp out/kernel/linux-image-*.deb out/kernel/aic8800-sdio-modules-*.deb out/kernel/bcmdhd-sdio-modules-*.deb out/repo/
 
 # fetch NAME URL SHA256

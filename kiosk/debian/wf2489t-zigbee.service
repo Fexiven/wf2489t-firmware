@@ -1,0 +1,25 @@
+# Zigbee router on the EFR32 radio (ttyS6), only on units that have it: installed
+# disabled, switched on in the kiosk's settings page (see kiosk/zigbee/README.md).
+# Status: /run/wf2489t-zigbee/status.json, control socket: /run/wf2489t-zigbee/control,
+# settings: /var/lib/wf2489t-zigbee/config.json.
+[Unit]
+Description=Zigbee router (EFR32 radio on ttyS6)
+BindsTo=dev-ttyS6.device
+After=dev-ttyS6.device
+
+[Service]
+ExecStart=/usr/bin/wf2489t-zigbee
+Restart=on-failure
+RestartSec=10
+# 3 = no radio answers (unit without the Zigbee module): no restart loop
+RestartPreventExitStatus=3
+RuntimeDirectory=wf2489t-zigbee
+RuntimeDirectoryPreserve=yes
+StateDirectory=wf2489t-zigbee
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

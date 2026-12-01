@@ -63,7 +63,8 @@ jobs:
   repo:
     needs: kernel
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # the kiosk app (Rust) takes most of it on a cold cache
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -72,6 +73,13 @@ jobs:
         with:
           name: kernel
           path: out/kernel
+      # cargo's crates and the kiosk build (kiosk/build.sh: build/cargo, build/kiosk)
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/cargo
+            build/kiosk
+          key: kiosk-${{ hashFiles('kiosk/Cargo.lock', 'Containerfile') }}
       - name: Build the apt repository
         env:
           WF2489T_SIGNING_KEY: ${{ secrets.WF2489T_SIGNING_KEY }}
