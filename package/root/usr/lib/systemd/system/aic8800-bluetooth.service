@@ -3,6 +3,8 @@ Description=Bluetooth of the AIC8800D80 on ttyS4
 # the Wi-Fi driver (aic8800_bsp) loads the Bluetooth firmware patch
 After=sys-subsystem-net-devices-wlan0.device
 BindsTo=sys-subsystem-net-devices-wlan0.device
+# only when that wlan0 is the AIC8800 (another Wi-Fi chip can be wlan0 too)
+ConditionPathExists=/sys/module/aic8800_fdrv
 Before=bluetooth.service
 
 [Service]
