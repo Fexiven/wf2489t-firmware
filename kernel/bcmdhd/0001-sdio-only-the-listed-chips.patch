@@ -1,0 +1,20 @@
+bcmdhd: bind only to the listed Broadcom/Synaptics chips
+
+The catch-all SDIO_ANY_ID and SDIO_CLASS_NONE entries make the module
+alias match every class-0 SDIO card, so it would also load for other
+SDIO Wi-Fi chips.
+
+--- a/src/bcmsdh_sdmmc_linux.c	2026-11-30 21:34:40.698145247 +0100
++++ b/src/bcmsdh_sdmmc_linux.c	2026-11-30 21:34:40.713911864 +0100
+@@ -227,11 +227,9 @@
+ 	{ SDIO_DEVICE(SDIO_VENDOR_ID_BROADCOM, BCM43013_D11N_ID) },
+ 	{ SDIO_DEVICE(SDIO_VENDOR_ID_BROADCOM, BCM43013_D11N2G_ID) },
+ 	{ SDIO_DEVICE(SDIO_VENDOR_ID_BROADCOM, BCM43013_D11N5G_ID) },
+-	{ SDIO_DEVICE(SDIO_VENDOR_ID_BROADCOM, SDIO_ANY_ID) },
+ 	{ SDIO_DEVICE(SDIO_VENDOR_ID_BROADCOM, BCM4381_CHIP_ID) },
+ 	{ SDIO_DEVICE(SDIO_VENDOR_ID_BROADCOM, BCM4382_CHIP_ID) },
+ 	{ SDIO_DEVICE(SDIO_VENDOR_ID_SYNAPTICS, BCM43711_CHIP_ID) },
+-	{ SDIO_DEVICE_CLASS(SDIO_CLASS_NONE)		},
+ 	{ 0, 0, 0, 0 /* end: all zeroes */
+ 	},
+ };
