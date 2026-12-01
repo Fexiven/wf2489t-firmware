@@ -27,6 +27,7 @@ dropping to 3–10 MB/s within minutes; the host registers show CMD17 with
 MQRQ_XFER_SINGLE_BLOCK for new requests" (to
 Ulf Hansson, Cc linux-mmc, linux-kernel, stable):
 https://lore.kernel.org/linux-mmc/?q=s%3A%22clear+MQRQ_XFER_SINGLE_BLOCK+for+new+requests%22
+Applied on 2026-11-27 to the mmc `fixes` and `next` branches (Cc stable).
 
 With both patches: reads ~200 MB/s, writes 60–90 MB/s, stable over time.
 (barebox measured 170 MB/s read / 22 MB/s write on RK3576/RK3588.)
@@ -137,7 +138,8 @@ pins: 0 errors over 15 GiB written (`err_stats` all 0), 176 MB/s write,
 Sent upstream on 2026-11-09 as "[PATCH] arm64: dts: rockchip: Pull down the
 eMMC data strobe on RK3576" (to Heiko Stuebner, Cc linux-rockchip, stable):
 https://lore.kernel.org/linux-rockchip/?q=s%3A%22Pull+down+the+eMMC+data+strobe%22
-Once it is merged, the `&emmc_strb` override in `dts/rk3576s-wf2489t.dtsi`
+Applied on 2026-11-13 for v7.5 (tag `v7.5-rockchip-dts64-1`). Once the
+kernel here has it, the `&emmc_strb` override in `dts/rk3576s-wf2489t.dtsi`
 can go.
 
 Never set a pull-up on GPIO1_B2 (strobe) or B3 (RSTN) at runtime: a pull-up on

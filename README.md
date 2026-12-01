@@ -10,17 +10,23 @@ seller); its stock Android reports brand "Apolosign", manufacturer "Electron".
 ```sh
 make uboot     # out/uboot-copy1.img
 make kernel    # out/kernel/*.deb: kernel, Wi-Fi driver, linux-image-wf2489t
-make repo      # out/repo: apt repository (wf2489t package, kernel, firmware, TouchKio)
+make kiosk     # out/kiosk/wf2489t-kiosk_*.deb: the kiosk app
+make repo      # out/repo: apt repository (wf2489t package, kiosk app, kernel, firmware)
 make image     # out/wf2489t-debian.img and out/root.ext4 (needs /dev/kvm)
 make all
 ```
 
-Needs `make` and `podman`. U-Boot and the kernel build in the container from
-`Containerfile` (Debian trixie, pinned by digest); the image is built with the
+Needs `make` and `podman`. U-Boot, the kernel and the kiosk app build in the
+container from `Containerfile` (Debian trixie, pinned by digest; the app with
+Debian's Rust, crates fetched by cargo as locked in `kiosk/Cargo.lock`, so the
+build needs network); the image is built with the
 [debos](https://github.com/go-debos/debos) container. Sources are fetched into
 `build/` and checked against the pinned commits.
 
-Login: `root` / `admin` (console, serial, SSH). Network: Ethernet, DHCP.
+Login: `root` / `admin` (console, serial, SSH). Network: systemd-networkd, Ethernet
+and Wi-Fi with DHCP (Ethernet preferred); Wi-Fi (`wpa_supplicant@wlan0`) at install
+time with `tools/install-root.sh ... WIFI=wifi.conf` (a `wpa_passphrase` file); the
+kiosk's settings page shows its status only.
 
 ## Install
 
@@ -67,7 +73,7 @@ rm -f /etc/ssh/ssh_host_* && ssh-keygen -A && systemctl restart ssh
 
 The LED ring shows the U-Boot state: green while booting (Linux turns it off),
 blue in USB mode, red if nothing could be booted. Debian shows a boot splash
-(Plymouth, Debian logo); kernel and systemd messages go to the debug UART.
+(Plymouth, Debian's own theme); kernel and systemd messages go to the debug UART.
 
 ## Updates
 
@@ -76,18 +82,27 @@ repository (`make repo`; CI publishes it on GitHub Pages, signed):
 
 | Package | Contents |
 | --- | --- |
-| `wf2489t` | kiosk (labwc, TouchKio, squeekboard), MQTT service, udev and sudo rules, Bluetooth, network; depends on all of the below |
-| `linux-image-wf2489t` | the current kernel and its AIC8800 Wi-Fi driver |
-| `aic8800-firmware`, `touchkio` | Radxa's firmware and TouchKio, pinned versions |
+| `wf2489t` | kiosk (labwc, wf2489t-kiosk, squeekboard), MQTT service, udev and sudo rules, Bluetooth, network; depends on all of the below |
+| `wf2489t-kiosk` | the kiosk app (`kiosk/`, see [Kiosk app](#kiosk-app)) and the Zigbee router `wf2489t-zigbee` (`kiosk/zigbee/`) |
+| `linux-image-wf2489t` | the current kernel and both Wi-Fi drivers built for it: `aic8800-sdio-modules-*` (AIC8800D80) and `bcmdhd-sdio-modules-*` (BCM4381 / AMPAK AP6281S) |
+| `aic8800-firmware`, `bcmdhd-firmware` | Radxa's Wi-Fi firmware, pinned versions |
 | `mesa-teflon-rk3576` | the TensorFlow Lite delegate for the NPU (see [NPU](#npu)) |
 | `wf2489t-person-runtime` | LiteRT interpreter (from Google's wheel) and the EfficientDet-Lite0 model for the person sensor |
 
-The image installs `wf2489t`, which also adds the repository, so the tablet
-updates with `apt update && apt upgrade`. A package's version is the date of
-the last commit that changed its sources (`package/`; `kernel/` and `dts/` for
-the kernel; `teflon/` for `mesa-teflon-rk3576`; `person/` for
-`wf2489t-person-runtime`). Kiosk settings stay in
+The image installs `wf2489t`, which also adds the repository and Debian's
+`trixie-security` and `trixie-updates` (`/etc/apt/sources.list.d/`), so the
+tablet updates with `apt update && apt upgrade`; Debian security updates are
+installed automatically every day. A hand-made list with the same Debian
+lines (apt warns "configured multiple times") can be deleted. A package's
+version is the date of the last commit that changed its sources (`package/`;
+`kernel/` and `dts/` for the kernel; `kiosk/` for `wf2489t-kiosk`; `teflon/` for
+`mesa-teflon-rk3576`; `person/` for `wf2489t-person-runtime`). Kiosk settings stay in
 `/etc/default/kiosk`.
+
+Each kernel has its version in its name (`uname -r`, e.g.
+`7.4.0-rc1-wf2489t-20261130.1200`): an update installs beside the running
+kernel, the previous one stays as a second boot entry, and `apt autoremove`
+removes older ones.
 
 ## What is pinned
 
@@ -98,7 +113,8 @@ the kernel; `teflon/` for `mesa-teflon-rk3576`; `person/` for
 | U-Boot | v2026.10 (`5508406582f6`) + `uboot/patches/` | `uboot/build.sh` |
 | TF-A (BL31) | master `ba48f2d3b4d2` + `tf-a/patches/` | `uboot/build.sh` |
 | Debian | trixie (current point release) | `debian/wf2489t.yaml` |
-| AIC8800 firmware, TouchKio | by SHA-256 | `debian/build-repo.sh` |
+| AIC8800 and BCM4381 firmware | by SHA-256 / commit | `debian/build-repo.sh` |
+| Rust crates of the kiosk app | `kiosk/Cargo.lock` | `kiosk/build.sh` |
 | LiteRT 2.3.0 wheel, EfficientDet-Lite0 (Mesa 26.2.6 tests) | by SHA-256 | `person/build.sh` |
 | Build tools | Debian trixie by digest | `Containerfile` |
 
@@ -126,6 +142,7 @@ date on kernel updates. The root filesystem is found by its label `root`.
 | `teflon/` | the `mesa-teflon-rk3576` package: Mesa patches for the NPU, build script |
 | `person/` | the `wf2489t-person-runtime` package: build script (pinned LiteRT wheel and model) |
 | `package/` | the `wf2489t` package: kiosk and board support files, maintainer scripts |
+| `kiosk/` | the `wf2489t-kiosk` package: the kiosk app (Rust, Tauri 2), its settings page (`ui/`), the Zigbee router (`zigbee/`), build script |
 | `debian/` | apt repository builder, debos recipe for the image |
 | `tools/` | installer (`install-root.sh`), U-Boot writer (`write-uboot.sh`), maskrom loader (`rk_maskrom_boot.py`), `/dev/mem` register tool (`rr.c`) |
 | `docs/` | notes, e.g. the eMMC timing and kernel bug analysis (`docs/emmc.md`) |
@@ -147,7 +164,27 @@ OP-TEE are no longer needed (and the 16 MiB OP-TEE reservation is gone).
 | `0012`-`0013` VICAP (rkcif): stop the DMA before the source, no reset in runtime suspend (both hung the bus on stream stop) | local |
 | `0003`-`0007` RK3576 PWMv4 (Collabora, v5, not merged yet), `0008` its 7.4 adaptation | local |
 | `npu/` RK3576 NPU for the `rocket` driver: Jiaxing Hu's series v16 and the rk3576-npu-open patches (see [NPU](#npu)) | not merged yet |
-| `0002` mmc core: single-block recovery flag never cleared | [sent upstream](https://lore.kernel.org/linux-mmc/?q=s%3A%22clear+MQRQ_XFER_SINGLE_BLOCK+for+new+requests%22) |
+| `0002` mmc core: single-block recovery flag never cleared | [applied upstream](https://lore.kernel.org/linux-mmc/?q=s%3A%22clear+MQRQ_XFER_SINGLE_BLOCK+for+new+requests%22) to the mmc `fixes` and `next` branches (Cc stable); dropped here once it is in a release |
+| `dts/rk3576s-wf2489t.dtsi` `&emmc_strb`: eMMC data strobe pull-down (not a patch, an override) | [applied upstream](https://lore.kernel.org/linux-rockchip/?q=s%3A%22Pull+down+the+eMMC+data+strobe%22) for v7.5 (Cc stable); dropped here once the kernel has it |
+
+## Kiosk app
+
+`wf2489t-kiosk` (`kiosk/`, Rust with [Tauri 2](https://tauri.app) on WebKitGTK)
+shows Home Assistant in a maximized window, so the on-screen keyboard shrinks
+it instead of covering the page. A gear button opens its settings page:
+brightness and auto brightness (ambient light sensor), screen timeout, URL,
+PIN, network, Zigbee. It is a Home Assistant device over MQTT
+(`wf2489t-<MAC>-kiosk`; `wf2489t-kiosk --mqtt-remove` deletes its entities).
+App settings are in `~kiosk/.config/wf2489t-kiosk.json`, the defaults in
+`/etc/default/kiosk`.
+
+On units with the Zigbee radio, `wf2489t-zigbee` (its own small binary in the same
+package, `kiosk/zigbee/`) runs as a Zigbee router (`wf2489t-zigbee.service`, protocol
+and files in `kiosk/zigbee/README.md`; on a unit without the radio it stops with
+"no radio found").
+The service is installed disabled; the settings page switches it on and off
+(a sudo rule allows only that), joins a network with open permit-join, and
+shows neighbours and counters.
 
 ## NPU
 
@@ -169,6 +206,22 @@ npu = tfl.load_delegate("/usr/lib/teflon-rk3576/libteflon.so")
 it = tfl.Interpreter(model_path="model.tflite", experimental_delegates=[npu])
 ```
 
+## Release notes (next release)
+
+- TouchKio is replaced by the kiosk app `wf2489t-kiosk`; `apt autoremove` removes the
+  `touchkio` and `wlopm` packages.
+- Home Assistant: everything is on the new device "WF2489T Kiosk" (`wf2489t-<MAC>-kiosk`),
+  so the entity ids change (for example `light.wf2489t_..._kiosk_led_ring` instead of
+  `light.rpi_..._led_ring`): update automations and dashboards. The app deletes the old
+  TouchKio device once on its first MQTT connection.
+- Automatic brightness is in the app (`wf2489t-autobrightness.service` is gone).
+- The Wi-Fi regulatory domain now comes from the app's Country setting (set at app
+  start, only on units with Wi-Fi).
+
+## Known issues
+
+- BCM4381 (AP6281S) Wi-Fi with bcmdhd: reconfiguring wlan0 can hang the network stack; Wi-Fi is off on such units for now.
+
 ## Status
 
 - [x] Mainline U-Boot + upstream TF-A (no Rockchip binaries after the stock SPL, no OP-TEE), automatic extlinux boot
@@ -176,18 +229,18 @@ it = tfl.Interpreter(model_path="model.tflite", experimental_delegates=[npu])
 - [x] Debian trixie image (debos), everything else as Debian packages from our apt repository
 - [x] Ethernet MAC address from Rockchip vendor storage (U-Boot, passed to Linux in the device tree)
 - [x] LED ring red/green/blue (on/off), relays on I/O 3 and 4 (`gpioset -t 0 relay-1=1`)
-- [ ] Zigbee/Thread (EFR32 on `ttyS6`): not fitted on the test unit; stock Android's own tool (`lmiot-efr32`) gets no answer either (`ezspForceReset 0x21`)
-- [x] Wi-Fi (AIC8800D80 on SDIO, 2.4 + 5 GHz): Radxa's driver built with the kernel (`kernel/aic8800/`), firmware package pinned
+- [x] Zigbee router (EFR32 on `ttyS6`, fitted on some units only): `wf2489t-zigbee.service` (`/usr/bin/wf2489t-zigbee`, EmberZNet NCP over EZSP/ASH) routes in an existing Zigbee network (tested with Zigbee2MQTT on the second test tablet); installed disabled, switched on and joined in the kiosk's settings page. Thread: no
+- [x] Wi-Fi on SDIO, 2.4 + 5 GHz, two chips depending on the unit: AIC8800D80 with Radxa's driver (`kernel/aic8800/`), or Synaptics BCM4381 (AMPAK AP6281S, which mainline `brcmfmac` does not support yet) with `bcmdhd` (`kernel/bcmdhd/`); both built with the kernel, firmware packages pinned
 - [x] Sound: speaker playback via ES8388 on SAI1 (48 and 44.1 kHz)
-- [x] Bluetooth (AIC8800D80 on `ttyS4`, H4 at 1.5 Mbaud): `aic8800-bluetooth.service` attaches it with btattach; BR/EDR + LE scan tested
+- [x] Bluetooth (AIC8800D80 on `ttyS4`, H4 at 1.5 Mbaud): `aic8800-bluetooth.service` attaches it with btattach (only when the AIC8800 Wi-Fi driver is loaded); BR/EDR + LE scan tested. Not on Synaptics 4381 units
 - [x] Front camera (GC5035 on the MIPI DC-PHY, kernel/patches 0009-0011): raw Bayer capture via VICAP (`/dev/video0`, 1296x972); no ISP, so exposure and colours are set in software
 - [ ] Built-in microphone: 4 PDM microphones on PDM1 (SDI0-3; stock uses `simple-audio-card` with a dummy codec, 16 kHz, gain 87; pins pdm1m0 clk0/sdi0 + pdm1m1 clk1/sdi1/sdi2). Mainline `rockchip_pdm` has no RK3576 entry and `rk3576.dtsi` no PDM node yet
 - [x] PWM (Collabora PWMv4 series, kernel/patches 0003-0008): backlight dimming (`/sys/class/backlight/backlight`), RGB LED ring with colour mixing and dimming (`/sys/class/leds/rgb:status`, `multi_intensity`)
-- [x] Kiosk: `kiosk.service` runs labwc + [TouchKio](https://github.com/leukipp/touchkio) (Electron, fullscreen, dark, maximized while the on-screen keyboard squeekboard is shown); URL and MQTT broker in `/etc/default/kiosk`
+- [x] Kiosk: `kiosk.service` runs labwc + the kiosk app `wf2489t-kiosk` (see [Kiosk app](#kiosk-app)) + the on-screen keyboard squeekboard; URL and MQTT broker in `/etc/default/kiosk`
 - [x] Hardware watchdog (systemd, 44 s: a hung system resets itself; tested with a kernel crash), journal limited to 50 MB, Debian security and point-release updates installed automatically (unattended-upgrades)
-- [x] Automatic display brightness from the ambient light sensor (`wf2489t-autobrightness.service`, off with `KIOSK_AUTO_BRIGHTNESS=no` in `/etc/default/kiosk`)
-- [x] Home Assistant via MQTT (with `KIOSK_MQTT_URL`): TouchKio's display power/brightness (`wlopm`, backlight), volume, keyboard, sensors; the RGB LED ring as a light and the ambient light sensor (`wf2489t-mqtt.service`); a person sensor from the front camera (`wf2489t-person.service`: EfficientDet-Lite0 on the NPU, one check per second, nothing on the CPU; Person in room / near / count / score, NPU load / clock / temperature and the time per check as diagnostics; switches the display off after 5 min without a person and on when someone is in the room; software auto exposure with only the sensor's working gain steps and 1x digital gain; `KIOSK_PERSON*` in `/etc/default/kiosk`); the processor temperature (TouchKio does not know the RK3576 thermal zone names); reboot/shutdown via a sudo rule
-- [x] Kiosk GPU acceleration (Electron's GPU process uses Panfrost)
+- [x] Automatic display brightness from the ambient light sensor (in the kiosk app; default from `KIOSK_AUTO_BRIGHTNESS` in `/etc/default/kiosk`, then switched in its settings page)
+- [x] Home Assistant via MQTT (with `KIOSK_MQTT_URL`), all on the kiosk app's device "WF2489T Kiosk" (`wf2489t-<MAC>-kiosk`, topics `wf2489t/<id>/...`): display on/off and brightness, auto brightness, reload, page URL (the app); the RGB LED ring as a light, the ambient light sensor and the processor temperature (`wf2489t-mqtt.service`); a person sensor from the front camera (`wf2489t-person.service`: EfficientDet-Lite0 on the NPU, one check per second, nothing on the CPU; Person in room / near / count / score, NPU load / clock / temperature and the time per check as diagnostics; software auto exposure with only the sensor's working gain steps and 1x digital gain; `KIOSK_PERSON*` in `/etc/default/kiosk`). The screen follows the person sensor without MQTT: the sensor writes `/run/wf2489t-person/state`, the app turns the screen on when someone comes in and off after its "Screen off after" time with nobody seen and no touch. The app removes the old TouchKio device (`rpi_XXXXXX`) from Home Assistant once
+- [x] Kiosk GPU acceleration (WebKitGTK's web processes render with Panfrost)
 - [x] NPU: both cores with clock scaling, TensorFlow Lite via Mesa Teflon (`mesa-teflon-rk3576`, see [NPU](#npu))
 - [x] U-Boot USB mass storage: power key held at power-on (or `ums 0 mmc 0` at the prompt) shows the whole eMMC on the PC (uboot/patches 0001-0003)
 - [x] U-Boot status on the LED ring (green booting, blue USB mode, red boot failure); Debian boot splash
