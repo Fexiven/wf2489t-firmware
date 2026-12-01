@@ -416,7 +416,7 @@ def run(mqtt, det, settings):
 def sense(mqtt, det, settings, cam, stream):
     frame, settle = bytearray(FRAME), 2
     p = Presence(settings.threshold, settings.near)
-    last_check = last_info = 0.0
+    due = last_info = 0.0                              # when the next check is due
     stats, last_stats = Stats(), time.monotonic()
     write_state(True, npu=stats.npu)
     times = collections.deque(maxlen=10)               # last check times, for checks per second
@@ -435,20 +435,21 @@ def sense(mqtt, det, settings, cam, stream):
         if settle:                                     # frames with the old exposure
             settle -= 1
             continue
-        if now - last_check < (FAST if now - p.last_seen < FAST_FOR else INTERVAL):
+        if now < due:
             continue
         raw = np.frombuffer(frame, "<u2").reshape(H, W)
         mean = brightness(raw)
         if cam.adjust(mean):                           # auto exposure at the check rate
             settle = 2
             continue
-        last_check = now
         dets = det.run(det.small(raw), 0.2)
         took = time.monotonic() - now
         stats.check(took)
         times.append(now)
         room, near = p.room, p.near
         p.update(now, dets)
+        gap = FAST if now - p.last_seen < FAST_FOR else INTERVAL
+        due = due + gap if now - due < gap else now + gap   # fixed schedule; resync when far behind
         if p.room != room:
             mqtt.state("person_room", p.room)
         if p.near != near:
