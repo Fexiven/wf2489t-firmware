@@ -6,16 +6,25 @@
 # without the NPU, delegate or model the service logs one line, marks the
 # entities unavailable and exits. Images are never stored or sent.
 #
-# Publishes: Person in room (any person >= KIOSK_PERSON_THRESHOLD, two checks in
-# a row, on until KIOSK_PERSON_HOLD s without one), Person near (a person box at
-# least KIOSK_PERSON_NEAR of the frame height), Person count, Person score, and
-# every 30 s NPU load (from the rocket driver's fdinfo), NPU clock, NPU
-# temperature and the time per check.
+# Publishes: Person in room (any person >= threshold, two checks in a row, on
+# until KIOSK_PERSON_HOLD s without one), Person near (a person box at least
+# "near" of the frame height), Person count, Person score, and every 30 s NPU
+# load (from the rocket driver's fdinfo), NPU clock, NPU temperature and the
+# time per check.
+# Settings: /var/lib/wf2489t-person/settings.json {"enabled", "threshold", "near"},
+# written by the kiosk app's settings page and read again when it changes; a
+# missing file or key = KIOSK_PERSON (yes/no), KIOSK_PERSON_THRESHOLD and
+# KIOSK_PERSON_NEAR from /etc/default/kiosk. Switched off, the service only waits
+# for the file to change (camera stopped, entities unavailable in HA).
 # Local state for the kiosk app, which owns the screen (on when a person is seen,
-# off after its timeout): /run/wf2489t-person/state, {"room": .., "near": ..,
-# "updated": unix time}, written (atomically) on every change. MQTT only when
-# KIOSK_MQTT_URL is set. Settings from /etc/default/kiosk (KIOSK_MQTT_*, KIOSK_PERSON*).
+# off after its timeout) and shows it live: /run/wf2489t-person/state, {"enabled",
+# "room", "near", "score" (best person, 0..1), "box" (its height, 0..1 of the
+# frame), "check_ms", "rate" (checks per second), "npu" (the detector's NPU
+# device is open), "updated": unix time}, written (atomically) at every check.
+# MQTT only when KIOSK_MQTT_URL is set (KIOSK_MQTT_* from /etc/default/kiosk).
+import collections
 import glob
+import json
 import os
 import signal
 import subprocess
@@ -34,9 +43,11 @@ GAINS = ((0, 1.0), (2, 1.13), (3, 1.32), (4, 1.43), (5, 1.63), (6, 2.03), (7, 2.
 TEFLON = "/usr/lib/teflon-rk3576/libteflon.so"
 MODEL = "/usr/share/wf2489t/efficientdet_lite0_int8.tflite"
 env = os.environ.get
-PERSON = env("KIOSK_PERSON") or "yes"
+SETTINGS = "/var/lib/wf2489t-person/settings.json"       # written by the kiosk app
+ENABLED = (env("KIOSK_PERSON") or "yes") != "no"           # defaults while it has no value
 THRESHOLD = float(env("KIOSK_PERSON_THRESHOLD") or 0.5)   # person score
 NEAR = float(env("KIOSK_PERSON_NEAR") or 0.40)             # box height / frame height for "near"
+THRESHOLD_RANGE, NEAR_RANGE = (0.3, 0.8), (0.2, 0.7)       # as the app allows
 P_HOLD = float(env("KIOSK_PERSON_HOLD") or 120)            # seconds "in room" after the last person
 NEAR_HOLD = 10                                             # seconds "near" after the last near person
 CONFIRM = 2                                                # checks in a row for "on"
@@ -48,6 +59,45 @@ STATS_EVERY = 30                                           # seconds between NPU
 
 def sh(*args):
     return subprocess.run(args, check=True, capture_output=True, text=True).stdout
+
+
+class Settings:
+    """enabled, threshold, near from SETTINGS; poll() reads the file again when its
+    modification time changed and returns True then."""
+
+    def __init__(self):
+        self.mtime = 0
+        self.poll()                 # the file, or the defaults when it is missing
+
+    @staticmethod
+    def stamp():
+        try:
+            return os.stat(SETTINGS).st_mtime_ns
+        except OSError:
+            return None
+
+    def poll(self):
+        m = self.stamp()
+        if m == self.mtime:
+            return False
+        self.mtime = m
+        try:
+            with open(SETTINGS) as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            d = {}
+
+        def num(key, default, lo, hi):
+            try:
+                return min(max(float(d.get(key, default)), lo), hi)
+            except (TypeError, ValueError):
+                return default
+        self.enabled = d.get("enabled", ENABLED) is not False
+        self.threshold = num("threshold", THRESHOLD, *THRESHOLD_RANGE)
+        self.near = num("near", NEAR, *NEAR_RANGE)
+        print(f"settings: {'on' if self.enabled else 'off'}, threshold {self.threshold}, near {self.near}",
+              flush=True)
+        return True
 
 
 def find_subdev(prefix):
@@ -164,13 +214,14 @@ class Presence:
         self.room = self.near = False
         self.room_streak = self.near_streak = 0
         self.last_seen = self.last_near = -1e9
-        self.count, self.best = 0, 0.0
+        self.count, self.best, self.box = 0, 0.0, 0.0
 
     def update(self, now, dets):
         """Returns True when "near" was confirmed at this check (wake source)."""
         hits = [d for d in dets if d[0] >= self.threshold]
         near = [d for d in hits if d[4] - d[2] >= self.near_frac]
-        self.count, self.best = len(hits), max([d[0] for d in dets], default=0.0)
+        top = max(dets, default=None)
+        self.count, self.best, self.box = len(hits), top[0] if top else 0.0, top[4] - top[2] if top else 0.0
         self.room_streak = self.room_streak + 1 if hits else 0
         self.near_streak = self.near_streak + 1 if near else 0
         if hits:
@@ -258,7 +309,8 @@ class Stats:
     def __init__(self):
         self.zone = next((z for z in glob.glob("/sys/class/thermal/thermal_zone*")
                           if open(f"{z}/type").read().strip() == "npu-thermal"), None)
-        self.t, (self.busy, _, _) = time.monotonic(), self.engines()
+        self.t, (self.busy, cores, _) = time.monotonic(), self.engines()
+        self.npu = cores > 0                # this process has the NPU open
         self.check_s, self.checks = 0.0, 0
 
     @staticmethod
@@ -286,6 +338,7 @@ class Stats:
         """The statistics since the last call."""
         now, (busy, cores, freq) = time.monotonic(), self.engines()
         load = None
+        self.npu = cores > 0
         if cores:
             load = round((busy - self.busy) / 1e9 / (now - self.t) / cores * 100, 1)
         temp = None
@@ -299,9 +352,6 @@ class Stats:
 
 def load_detector():
     """The person detector, or None with one log line saying why."""
-    if PERSON != "yes":
-        print("person sensor off (KIOSK_PERSON=no)", flush=True)
-        return None
     try:
         for f in (TEFLON, MODEL):
             if not os.path.exists(f):
@@ -310,42 +360,66 @@ def load_detector():
     except Exception as e:                  # no NPU/delegate/model: nothing (never on the CPU)
         print(f"person sensor off: {e}", flush=True)
         return None
-    print(f"person sensor on the NPU: threshold {THRESHOLD}, near {NEAR}, state in {STATE}", flush=True)
+    print(f"person sensor on the NPU, state in {STATE}", flush=True)
     return det
 
 
 def main():
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
     mqtt = Mqtt()
-    det = load_detector()
     mqtt.discovery()
-    mqtt.available(det is not None)
-    if not det:
-        return
+    settings, det = Settings(), None
     try:
-        run(mqtt, det)
+        while True:
+            if not settings.enabled:                   # off: wait for the setting
+                mqtt.available(False)
+                write_state(False)
+                while not settings.enabled:
+                    time.sleep(1)
+                    settings.poll()
+                continue
+            if det is None:                            # loaded once, at the first switch-on
+                det = load_detector()
+                if not det:
+                    mqtt.available(False)
+                    return
+            mqtt.available(True)
+            run(mqtt, det, settings)                   # returns when switched off
     finally:
         mqtt.available(False)
 
 
-def write_state(room, near):
+def write_state(enabled, room=False, near=False, score=0.0, box=0.0, check_ms=None, rate=0.0, npu=False):
     """For the kiosk app: written to a temporary file and renamed, readable by all."""
     tmp = STATE + ".tmp"
     with open(tmp, "w") as f:
-        f.write(f'{{"room":{str(room).lower()},"near":{str(near).lower()},"updated":{int(time.time())}}}\n')
+        json.dump({"enabled": enabled, "room": room, "near": near, "score": round(score, 3), "box": round(box, 3),
+                   "check_ms": check_ms, "rate": round(rate, 2), "npu": npu, "updated": int(time.time())}, f)
     os.chmod(tmp, 0o644)
     os.replace(tmp, STATE)
 
 
-def run(mqtt, det):
+def run(mqtt, det, settings):
     cam = Sensor()
     stream = subprocess.Popen(["v4l2-ctl", "-d", "/dev/video0", "--stream-mmap", "--stream-count=0",
                                "--stream-to=-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        sense(mqtt, det, settings, cam, stream)
+    finally:                                           # switched off (or exit): release the camera
+        stream.terminate()
+        stream.wait()
+        mqtt.state("person_room", False)
+        mqtt.state("person_near", False)
+        mqtt.info(0, 0.0)
+
+
+def sense(mqtt, det, settings, cam, stream):
     frame, settle = bytearray(FRAME), 2
-    p = Presence(THRESHOLD)
-    write_state(False, False)
+    p = Presence(settings.threshold, settings.near)
     last_check = last_info = 0.0
     stats, last_stats = Stats(), time.monotonic()
+    write_state(True, npu=stats.npu)
+    times = collections.deque(maxlen=10)               # last check times, for checks per second
     info = (-1, -1)
     mqtt.state("person_room", False)
     mqtt.state("person_near", False)
@@ -353,6 +427,10 @@ def run(mqtt, det):
     while True:
         if stream.stdout.readinto(frame) != FRAME:     # buffered: reads one whole frame
             sys.exit("camera stream ended")
+        if settings.poll():
+            if not settings.enabled:
+                return
+            p.threshold, p.near_frac = settings.threshold, settings.near
         now = time.monotonic()
         if settle:                                     # frames with the old exposure
             settle -= 1
@@ -365,16 +443,18 @@ def run(mqtt, det):
             settle = 2
             continue
         last_check = now
-        dets = det.run(det.small(raw), min(THRESHOLD, 0.2))
-        stats.check(time.monotonic() - now)
+        dets = det.run(det.small(raw), 0.2)
+        took = time.monotonic() - now
+        stats.check(took)
+        times.append(now)
         room, near = p.room, p.near
         p.update(now, dets)
         if p.room != room:
             mqtt.state("person_room", p.room)
         if p.near != near:
             mqtt.state("person_near", p.near)
-        if (p.room, p.near) != (room, near):
-            write_state(p.room, p.near)
+        rate = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 else 0.0
+        write_state(True, p.room, p.near, p.best, p.box, round(took * 1000), rate, stats.npu)
         new = (p.count, round(p.best * 20) / 20)       # publish on count change, score in 5 % steps
         if new[0] != info[0] or (new != info and now - last_info > 5):
             info, last_info = new, now

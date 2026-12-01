@@ -23,6 +23,7 @@ const P = {
   eth: '<rect x="4" y="4" width="16" height="13" rx="2"/><path d="M8 17v3h8v-3M8 9h1M11.5 9h1M15 9h1"/>',
   restart: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/>',
   power: '<path d="M12 3v8"/><path d="M6.5 6.5a8 8 0 1 0 11 0"/>',
+  person: '<circle cx="12" cy="7.5" r="3.8"/><path d="M4.5 20.5c.8-4.2 3.8-6.5 7.5-6.5s6.7 2.3 7.5 6.5"/>',
   screen: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/>',
 };
 const ic = (n, style = '') => `<svg class="i" viewBox="0 0 24 24"${style ? ` style="${style}"` : ''}>${P[n]}</svg>`;
@@ -39,6 +40,10 @@ let timers = [];
 
 const COUNTRIES = [['DE', 'Germany'], ['AT', 'Austria'], ['CH', 'Switzerland'], ['GB', 'United Kingdom'], ['US', 'United States'], ['00', 'Other country']];
 const countryName = c => (COUNTRIES.find(x => x[0] === c) || [c, c])[1];
+// person sensor sensitivity: the person score threshold of each level (Advanced sets any value)
+const SENS = [['low', 'Low', 0.65], ['medium', 'Medium', 0.5], ['high', 'High', 0.4]];
+const sensOf = t => (SENS.find(x => Math.abs(x[2] - t) < 0.005) || [null])[0];
+const pct = v => Math.round((v || 0) * 100) + ' %';
 
 // ---------- small helpers ----------
 const tap = fn => `class="row tap" onclick="${fn}"`;
@@ -96,6 +101,13 @@ const CATS = [
     return st.state === 'joined' ? dot('ok') + `Router · joined · channel ${esc(st.channel)}`
       : st.state === 'not_joined' ? dot('warn') + 'Router · not in a network'
       : st.state === 'error' ? dot('err') + 'Router · error' : dot('warn') + 'Router · starting';
+  } },
+  { id: 'person', name: 'Person sensor', icon: 'person', hue: '#ab47bc', sum: () => {
+    const p = S.person, l = p.live;
+    if (!p.enabled) return dot('') + 'Off';
+    if (!l) return dot('err') + 'Not running';
+    if (!l.enabled) return dot('warn') + 'Starting';
+    return dot('ok') + (l.room ? (l.near ? 'Someone near' : 'Someone in the room') : 'Nobody seen');
   } },
   { id: 'security', name: 'Security', icon: 'lock', hue: '#ef5350', sum: () => S.pin ? 'PIN on' : 'No PIN' },
   { id: 'region', name: 'Region', icon: 'region', hue: '#5c6bc0', sum: () => countryName(S.country) },
@@ -216,6 +228,47 @@ const PAGES = {
       (cnt.length ? group('Counters since the radio started (only those above 0)', cnt.map(([k, v]) => row(esc(k.replace(/_/g, ' ')), '', val(v))).join('')) : '') };
   },
 
+  person: () => {
+    const p = S.person, l = p.live, run = p.enabled && l && l.enabled;
+    let html = group('', row('Person sensor', 'Turns the screen on when the front camera sees someone · images are never stored or sent',
+      sw(p.enabled), tap('personSet({ enabled: !S.person.enabled })')));
+    if (!p.enabled) return { title: 'Person sensor', html: html + `<div class="card">${empty('person', 'The person sensor is off',
+      'The screen turns on with a touch and off after the time without a touch (Display). The camera is not used.')}</div>` };
+    const lvl = sensOf(p.threshold), yes = b => b ? 'Yes' : 'No';
+    html += group('Screen', `<div class="row col"><div class="t">Wake on<div class="sub">The screen stays on while someone is seen; off after the time set in Display</div></div>
+        ${seg(p.wake, [['room', 'Someone in the room'], ['near', 'Someone near']], 'personWake')}</div>`);
+    html += group('Detection', `<div class="row col"><div class="t">Sensitivity<div class="sub">${lvl
+        ? 'Higher finds people sooner and further away, but may also react to things that only look like a person'
+        : `Custom: threshold ${p.threshold.toFixed(2)} (Advanced)`}</div></div>
+        ${seg(lvl, SENS.map(([v, n]) => [v, n]), 'personSens')}</div>
+      ${row('Advanced', `Threshold ${p.threshold.toFixed(2)} · near from ${pct(p.near)} of the picture height`, chev, tap("go('personAdv')"))}`);
+    html += group('Live', !l ? row('Not running', 'The person sensor service is not running (see journalctl -u wf2489t-person)', chip('err', 'Stopped'))
+      : !run ? row('Starting…', 'Opening the camera and the detector', chip('warn', 'Starting'))
+      : `<div class="hero"><div class="tile" style="background:#ab47bc22;color:#ce93d8">${ic('person')}</div>
+          <div style="flex:1"><div class="big">${l.room ? (l.near ? 'Someone near' : 'Someone in the room') : 'Nobody seen'}</div>
+          <div class="small">Check time ${l.check_ms == null ? '–' : l.check_ms + ' ms'} · ${ago(l.updated) || ''}</div></div>
+          ${l.room ? chip('ok', 'Person') : chip('', 'Nobody')}</div>
+        <div class="facts"><div><b>Person</b><span>${yes(l.room)}</span></div><div><b>Near</b><span>${yes(l.near)}</span></div>
+          <div><b>Confidence</b><span>${pct(l.score)}</span></div><div><b>Box size</b><span>${pct(l.box)}</span></div></div>`);
+    html += group('About', row('Model', 'Finds people in the camera picture', val('EfficientDet-Lite0 (int8)')) +
+      row('Runs on', 'The detector runs on the neural processor (NPU), not on the main processor', val(run ? (l.npu ? 'NPU' : 'NPU not in use') : '–')) +
+      row('Checks per second', 'Twice as often for 10 s after someone was seen', val(run ? l.rate.toFixed(1) : '–')));
+    return { title: 'Person sensor', html };
+  },
+
+  personAdv: () => {
+    const p = S.person, l = p.live, run = p.enabled && l && l.enabled, [t0, t1] = p.threshold_range, [n0, n1] = p.near_range;
+    const slider = (id, lo, hi, v, label, fn) => `<div class="slider"><input id="${id}" type="range" min="${Math.round(lo * 100)}" max="${Math.round(hi * 100)}" value="${Math.round(v * 100)}"
+      style="--p:${(v - lo) / (hi - lo) * 100}%" oninput="advMove(this, ${lo}, ${hi}, '${fn}')" onchange="advDone(this, '${id}')" aria-label="${label}"><span class="bv" id="${id}v">${fn === 'thr' ? v.toFixed(2) : pct(v)}</span></div>`;
+    return { title: 'Advanced', back: 'person', html:
+      group('Person', `<div class="row col ${p.enabled ? '' : 'off'}"><div class="t">Threshold<div class="sub">Lowest confidence that counts as a person (Low ${SENS[0][2]}, Medium ${SENS[1][2]}, High ${SENS[2][2]})</div></div>
+        ${slider('thr', t0, t1, p.threshold, 'Threshold', 'thr')}</div>
+        <div class="row col ${p.enabled ? '' : 'off'}"><div class="t">Near<div class="sub">A person counts as near from this height of the box, as a share of the picture height</div></div>
+        ${slider('near', n0, n1, p.near, 'Near', 'near')}</div>`) +
+      group('Now', run ? row('Best detection', 'Compare while standing where it should react', val(`${pct(l.score)} · box ${pct(l.box)}`))
+        : row('Not running', p.enabled ? 'The person sensor service is not running' : 'The person sensor is off', '')) };
+  },
+
   security: () => ({ title: 'Security', html:
     group('Settings PIN', row('PIN', S.pin ? 'Asked each time the settings open' : 'Anyone can open the settings', chip(S.pin ? 'ok' : '', S.pin ? 'On' : 'Off')) +
       row(S.pin ? 'Change PIN' : 'Set a PIN', '4 digits', chev, tap("go('pin')")) +
@@ -326,6 +379,21 @@ function brightDone(el) { dragging = false; call('set_brightness', { percent: +e
 function setAuto() { S.auto = !S.auto; render(true); call('set_auto', { on: S.auto }).catch(fail); }
 function setTimeoutMin(m) { S.timeout = m; render(true); call('set_timeout', { minutes: m }).catch(fail); }
 function setZoom(p) { S.zoom = p; render(true); call('set_zoom', { percent: p }).catch(fail); }
+// person sensor
+async function personSet(o) {
+  Object.assign(S.person, o); render(true);
+  try { S.person = await call('set_person', o); } catch (e) { fail(e); }
+  render(true);
+}
+const personWake = w => personSet({ wake: w });
+const personSens = v => personSet({ threshold: SENS.find(x => x[0] === v)[2] });
+function advMove(el, lo, hi, kind) {
+  dragging = true;
+  const v = el.value / 100;
+  el.style.setProperty('--p', (v - lo) / (hi - lo) * 100 + '%');
+  $(el.id + 'v').textContent = kind === 'thr' ? v.toFixed(2) : pct(v);
+}
+function advDone(el, id) { dragging = false; personSet(id === 'thr' ? { threshold: el.value / 100 } : { near: el.value / 100 }); }
 async function saveUrl() {
   const f = $('url'), e = $('urlerr');
   try { e.hidden = true; await call('set_url', { url: f.value }); f.blur(); }  // closes the settings

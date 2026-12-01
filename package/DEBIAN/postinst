@@ -3,6 +3,8 @@ set -e
 [ "$1" = configure ] || exit 0
 getent passwd kiosk >/dev/null ||
 	useradd --system --create-home --groups video,render,input,audio kiosk
+# person sensor settings, written by the kiosk app's settings page (wf2489t-person reads them)
+install -d -o kiosk -g kiosk -m 755 /var/lib/wf2489t-person
 # settings (URL, MQTT password): created once, never overwritten
 [ -e /etc/default/kiosk ] || install -m 600 /usr/share/wf2489t/kiosk.default /etc/default/kiosk
 # boot splash: Debian's own theme (desktop-base), in the initramfs; an earlier

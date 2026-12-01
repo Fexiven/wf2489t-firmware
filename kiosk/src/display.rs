@@ -11,8 +11,9 @@
 //
 // One screen-off rule: off when nobody touched the screen AND the person sensor
 // (wf2489t-person, /run/wf2489t-person/state) saw nobody for "Screen off after"
-// minutes. A person entering the room (or near, KIOSK_PERSON_WAKE=near) turns it on;
-// while a person is in the room the idle time does not run.
+// minutes. A person entering the room (or near: the "Wake on" setting) turns it on;
+// while one is seen the idle time does not run. Sensor off, stopped or stale
+// (person::seen) = nobody: only touch and the timeout.
 use crate::Kiosk;
 use std::io::Read;
 use std::sync::atomic::Ordering;
@@ -158,13 +159,10 @@ fn light_loop(k: Arc<Kiosk>) {
 
 /// The person sensor's state file, read once a second.
 fn person_loop(k: Arc<Kiosk>) {
-    const STATE: &str = "/run/wf2489t-person/state";
-    let key = if std::env::var("KIOSK_PERSON_WAKE").as_deref() == Ok("near") { "near" } else { "room" };
     let mut was = false;
     loop {
-        let seen = std::fs::read_to_string(STATE).ok()
-            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-            .and_then(|v| v[key].as_bool()).unwrap_or(false);
+        let wake = k.conf.lock().unwrap().person_wake.clone();
+        let seen = crate::person::seen(if wake == "near" { "near" } else { "room" });
         if seen {
             let on = { let mut d = k.disp.lock().unwrap(); d.last_touch = Instant::now(); d.on };
             if !was && !on { k.power(true, false) } // only when someone comes in

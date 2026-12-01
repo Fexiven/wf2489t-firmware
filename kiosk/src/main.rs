@@ -4,6 +4,7 @@ mod conf;
 mod display;
 mod mqtt;
 mod net;
+mod person;
 mod zigbee_ui;
 
 use serde_json::{json, Value};
@@ -141,8 +142,49 @@ async fn get_state(k: State<'_, Arc<Kiosk>>) -> Result<Value, String> {
         "zoom": (c.zoom * 100.0).round(), "gateway": net::gateway(),
         "kernel": display::rd("/proc/sys/kernel/osrelease"), "uboot": display::rd("/proc/device-tree/chosen/u-boot,version").trim_end_matches('\0').to_string(), "debian": display::rd("/etc/debian_version"),
         "serial": display::rd("/sys/firmware/devicetree/base/serial-number").trim_end_matches('\0'),
-        "mem": mem(), "disk": disk("/"),
+        "mem": mem(), "disk": disk("/"), "person": person_json(&c),
     }))
+}
+
+/// Person sensor settings (with the app's wake mode) and the live state (null:
+/// the service is not running).
+fn person_json(c: &conf::Conf) -> Value {
+    let s = person::Settings::load();
+    json!({"enabled": s.enabled, "threshold": s.threshold, "near": s.near, "wake": c.person_wake,
+        "threshold_range": person::THRESHOLD, "near_range": person::NEAR, "live": person::state()})
+}
+
+#[tauri::command]
+async fn get_person(k: State<'_, Arc<Kiosk>>) -> Result<Value, String> {
+    let c = k.conf.lock().unwrap().clone();
+    Ok(person_json(&c))
+}
+
+/// Change one or more person sensor settings; the service picks them up within a second.
+#[tauri::command]
+async fn set_person(k: State<'_, Arc<Kiosk>>, enabled: Option<bool>, threshold: Option<f64>, near: Option<f64>,
+    wake: Option<String>) -> Result<Value, String> {
+    let in_range = |v: f64, (lo, hi): (f64, f64)| v >= lo - 1e-9 && v <= hi + 1e-9;
+    if threshold.is_some_and(|t| !in_range(t, person::THRESHOLD)) {
+        return Err(format!("The threshold must be {} to {}", person::THRESHOLD.0, person::THRESHOLD.1));
+    }
+    if near.is_some_and(|n| !in_range(n, person::NEAR)) {
+        return Err(format!("Near must be {} to {}", person::NEAR.0, person::NEAR.1));
+    }
+    if wake.as_deref().is_some_and(|w| w != "room" && w != "near") { return Err("Wake on: room or near".into()) }
+    if enabled.is_some() || threshold.is_some() || near.is_some() {
+        let mut s = person::Settings::load();
+        if let Some(v) = enabled { s.enabled = v }
+        if let Some(v) = threshold { s.threshold = (v * 100.0).round() / 100.0 }
+        if let Some(v) = near { s.near = (v * 100.0).round() / 100.0 }
+        s.save()?;
+    }
+    let c = {
+        let mut c = k.conf.lock().unwrap();
+        if let Some(w) = wake { c.person_wake = w; c.save(); }
+        c.clone()
+    };
+    Ok(person_json(&c))
 }
 
 /// (used, total) RAM in bytes from /proc/meminfo
@@ -296,7 +338,7 @@ fn main() {
         .manage(k)
         .invoke_handler(tauri::generate_handler![open_settings, close_settings, get_state, set_brightness,
             set_auto, set_timeout, set_url, reload, set_pin, check_pin, zigbee_status, zigbee_mode, zigbee_cmd, zigbee_tx, set_country,
-            screen_off, set_zoom, restart_app, reboot, updates])
+            screen_off, set_zoom, restart_app, reboot, updates, get_person, set_person])
         .setup(move |app| {
             // the Country setting's Wi-Fi regulatory domain, at every start (only here,
             // and only with a Wi-Fi adapter: see net::set_reg)

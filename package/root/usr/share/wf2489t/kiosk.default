@@ -13,7 +13,8 @@ KIOSK_AUTO_BRIGHTNESS=yes
 # person. The kiosk app switches the screen: on when a person is in the room (or
 # only near: KIOSK_PERSON_WAKE=near), off when nobody touched it and nobody was
 # seen for its "Screen off after" time; KIOSK_PERSON_SCREEN_OFF (seconds, 0 =
-# never) is that setting's default until it is changed in the settings page
+# never) is that setting's default. KIOSK_PERSON, _THRESHOLD, _NEAR, _WAKE are
+# defaults too: the settings page (Person sensor) overrides them
 KIOSK_PERSON=yes
 KIOSK_PERSON_THRESHOLD=0.5
 KIOSK_PERSON_NEAR=0.40

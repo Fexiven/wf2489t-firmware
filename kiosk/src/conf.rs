@@ -1,5 +1,6 @@
 // App settings in ~/.config/wf2489t-kiosk.json. Empty url = KIOSK_URL from /etc/default/kiosk;
-// auto brightness starts as KIOSK_AUTO_BRIGHTNESS (yes unless "no") until changed here.
+// auto brightness starts as KIOSK_AUTO_BRIGHTNESS (yes unless "no") until changed here,
+// the person wake mode as KIOSK_PERSON_WAKE ("near", anything else = room).
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -13,11 +14,12 @@ pub struct Conf {
     pub pin: String,         // "salt:sha256hex", empty = no PIN
     pub country: String,     // ISO code (DE, AT, CH, GB, US) or "00" = other: Zigbee power limits
     pub zoom: f64,           // page zoom of the Home Assistant window (1.0 = 100 %)
+    pub person_wake: String, // screen on for a person "room" (anywhere in the picture) or only "near"
 }
 
 impl Default for Conf {
     fn default() -> Self {
-        Conf { url: String::new(), auto_brightness: std::env::var("KIOSK_AUTO_BRIGHTNESS").map_or(true, |v| v != "no"), brightness: 128.0, screen_off_min: default_screen_off(), pin: String::new(), country: "DE".into(), zoom: 1.0 }
+        Conf { url: String::new(), auto_brightness: std::env::var("KIOSK_AUTO_BRIGHTNESS").map_or(true, |v| v != "no"), brightness: 128.0, screen_off_min: default_screen_off(), pin: String::new(), country: "DE".into(), zoom: 1.0, person_wake: default_wake() }
     }
 }
 
@@ -27,6 +29,10 @@ fn default_screen_off() -> u32 {
     if std::env::var("KIOSK_PERSON").map_or(false, |v| v == "no") { return 0 }
     let secs: u32 = std::env::var("KIOSK_PERSON_SCREEN_OFF").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     secs.div_ceil(60)
+}
+
+fn default_wake() -> String {
+    if std::env::var("KIOSK_PERSON_WAKE").as_deref() == Ok("near") { "near" } else { "room" }.into()
 }
 
 fn path() -> String {
