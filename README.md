@@ -19,7 +19,7 @@ on the NPU (`wf2489t-person`) and the Zigbee router (`wf2489t-zigbee`).
 | SoC | RK3576S (vendor board "R141 V10"), 4× A53 + 4× A72, Mali-G52 (Panfrost), 2-core NPU (`rocket`) |
 | Memory | 4 GB LPDDR5, 64 GB eMMC (HS400ES) |
 | Display | eDP 1920×1080, Goodix GT9110 touch, PWM backlight |
-| Network | RTL8168h Ethernet (PCIe); Wi-Fi Synaptics BCM4381 (AMPAK AP6281S, SDIO, `bcmdhd`) |
+| Network | RTL8168h Ethernet (PCIe); Wi-Fi 6 Synaptics BCM4381 (AMPAK AP6281S, SDIO, mainline `brcmfmac`) |
 | Zigbee | Silicon Labs EFR32 (EmberZNet NCP) on `ttyS6` |
 | Camera | GC5035 on the MIPI DC-PHY → VICAP (raw Bayer, no ISP) |
 | Sensors | SHT3x temperature/humidity, STK3311 light/proximity, KXTJ2 accelerometer, HYM8563 RTC |
@@ -29,7 +29,7 @@ on the NPU (`wf2489t-person`) and the Zigbee router (`wf2489t-zigbee`).
 
 ```sh
 make uboot     # out/uboot-copy1.img: TF-A + U-Boot (FIT)
-make kernel    # out/kernel/*.deb: kernel, bcmdhd Wi-Fi driver, linux-image-wf2489t
+make kernel    # out/kernel/*.deb: kernel, linux-image-wf2489t
 make kiosk     # out/kiosk/wf2489t-kiosk_*.deb: the kiosk app and Zigbee router
 make repo      # out/repo: the apt repository (signed if WF2489T_SIGNING_KEY is set)
 make image     # out/root.ext4 and out/wf2489t-debian.img (needs /dev/kvm)
@@ -49,7 +49,7 @@ repository on GitHub Pages from `master` and makes a release for `v*` tags.
 | --- | --- |
 | `dts/` | board device tree, used by Linux and U-Boot |
 | `uboot/`, `tf-a/` | U-Boot defconfig, DT additions, patches, FIT generator; TF-A patch; `uboot/build.sh` |
-| `kernel/` | config fragment, patches (`npu/`: the NPU series), `bcmdhd/` driver patch, build script |
+| `kernel/` | config fragment, patches (`npu/`: the NPU series), build script |
 | `package/` | the `wf2489t` package: kiosk session, services, udev/sudo rules, network, apt sources |
 | `kiosk/` | the `wf2489t-kiosk` package: kiosk app (Rust, Tauri 2), settings page (`ui/`), Zigbee router (`zigbee/`) |
 | `teflon/` | `mesa-teflon-rk3576`: Mesa's Teflon delegate with the RK3576 NPU patches |
@@ -109,8 +109,8 @@ overwritten).
 | --- | --- |
 | `wf2489t` | kiosk session (labwc, squeekboard), `wf2489t-mqtt` (LED ring, light sensor, temperature), `wf2489t-person`, udev and sudo rules, network (systemd-networkd, Ethernet preferred), watchdog; depends on everything below |
 | `wf2489t-kiosk` | the kiosk app and the Zigbee router `wf2489t-zigbee` |
-| `linux-image-wf2489t` | the current kernel and `bcmdhd-sdio-modules-*` built for it |
-| `bcmdhd-firmware` | BCM4381 firmware from Radxa's rkwifibt, pinned |
+| `linux-image-wf2489t` | the current kernel and the Wi-Fi firmware |
+| `brcmfmac4381-firmware` | BCM4381 Wi-Fi firmware from Radxa's rkwifibt (20.27.93), pinned, as `brcm/brcmfmac4381-sdio.*` |
 | `mesa-teflon-rk3576` | TensorFlow Lite delegate for the NPU |
 | `wf2489t-person-runtime` | LiteRT interpreter and EfficientDet-Lite0 for the person sensor |
 
@@ -160,7 +160,7 @@ Rockchip BL31 and no OP-TEE are needed.
 
 ## Known issues
 
-- Wi-Fi (BCM4381 with bcmdhd): reconfiguring wlan0 can hang the network stack (RTNL); Wi-Fi is off for now, use Ethernet.
+- Wi-Fi: WPA2 works; no WPA3-SAE yet (the firmware supplicant needs another key layout), no 6 GHz (the chip has no 6 GHz radio).
 - No Bluetooth, no Thread, no microphones (the 4 PDM microphones need RK3576 support in mainline `rockchip_pdm`).
 - The camera has no ISP: exposure and colours are set in software.
 
@@ -176,6 +176,6 @@ Rockchip BL31 and no OP-TEE are needed.
 | `0009`-`0013` camera: GC5035 driver, DC-PHY receive mode, CSI-2 receiver, VICAP stop fixes | local |
 | `npu/` rocket RK3576 series v16 + rk3576-npu-open fixes | not merged yet |
 | Mesa Teflon RK3576 ([gahingwoo/mesa-rk3576](https://github.com/gahingwoo/mesa-rk3576) `1f0de937b711` + `teflon/patches/`) | not merged yet |
-| bcmdhd (Armbian's DKMS package, pinned) | out of tree; mainline `brcmfmac` has no BCM4381 |
+| `0014` brcmfmac: BCM4381 SDIO support (IDs, SDIO setup, version 1 join parameters, transmit window, KSO wake, 6 GHz chanspecs) | not sent yet |
 | U-Boot v2026.10 (`5508406582f6`) + `uboot/patches/` (board, USB fixes) | local |
 | TF-A `ba48f2d3b4d2` + `tf-a/patches/0001` (secure watchdog) | local |
