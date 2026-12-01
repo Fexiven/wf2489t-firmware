@@ -1,5 +1,5 @@
 // Tablet settings page: categories on the left, the chosen page on the right.
-// State comes from the app (get_state every 2 s, zigbee_status every 5 s while open);
+// State comes from the app (get_state every 1 s, zigbee_status every 5 s while open);
 // each page is a function that returns HTML from that state. The right side is only
 // redrawn when its HTML changed and no finger, slider or text field is busy, so the
 // polling never takes a tap or a half-typed address away.
@@ -34,7 +34,7 @@ let Z = null;          // zigbee_status
 let ZI = null, ZN = null, zbErr = '';  // zigbee info, neighbors (only on the Zigbee pages)
 let UP = null;         // updates
 let cur = 'display', arg = null, topCat = 'display';
-let dragging = false, touching = false, zbBusy = '', lastHtml = '';
+let dragging = false, touchUntil = 0, zbBusy = '', lastHtml = '';
 let timers = [];
 
 const COUNTRIES = [['DE', 'Germany'], ['AT', 'Austria'], ['CH', 'Switzerland'], ['GB', 'United Kingdom'], ['US', 'United States'], ['00', 'Other country']];
@@ -112,7 +112,7 @@ const PAGES = {
           oninput="bright(this)" onchange="brightDone(this)" aria-label="Brightness"><span class="bv" id="bv">${S.brightness} %</span></div></div>
       ${S.lux == null
         ? row('Automatic brightness', 'No light sensor found', sw(false), 'class="row off"')
-        : row('Automatic brightness', 'Follows the light in the room', chip('', `${S.lux.toFixed(S.lux < 10 ? 1 : 0)} lx`) + sw(S.auto), tap('setAuto()'))}`) +
+        : row('Automatic brightness', 'Follows the light in the room', chip('', `<span id="luxv">${S.lux.toFixed(S.lux < 10 ? 1 : 0)}</span> lx`) + sw(S.auto), tap('setAuto()'))}`) +
     group('Screen off', `
       <div class="row col ${S.touch ? '' : 'off'}"><div class="t">Turn the screen off after
         <div class="sub">${S.touch ? 'without a touch · a touch turns it on again (that touch does not reach Home Assistant)' : 'No touchscreen found: the screen could not be woken up again'}</div></div>
@@ -274,7 +274,7 @@ function go(page, a = null) {
   if (page === 'system' || page === 'updates') loadUpdates();
 }
 function goBack() { const p = PAGES[cur](arg); if (p.back) go(p.back); }
-const canRender = () => !dragging && !touching && cur !== 'pin' &&
+const canRender = () => !dragging && Date.now() > touchUntil && cur !== 'pin' &&
   !(document.activeElement && document.activeElement.tagName === 'INPUT' && document.activeElement.type === 'text');
 function render(force) {
   if (!S) return;
@@ -293,8 +293,9 @@ function render(force) {
   $('content').innerHTML = p.html;
 }
 // no redraw while a finger is down (a redraw under the finger would lose the tap)
-document.addEventListener('pointerdown', () => { touching = true; }, true);
-const lift = () => setTimeout(() => { touching = false; }, 400);
+// a finger is down: don't redraw under it; at most 3 s, in case the release is never reported
+document.addEventListener('pointerdown', () => { touchUntil = Date.now() + 3000; }, true);
+const lift = () => { touchUntil = Date.now() + 400; };
 document.addEventListener('pointerup', lift, true);
 document.addEventListener('pointercancel', lift, true);
 
@@ -434,6 +435,8 @@ window.addEventListener('resize', () => {
 // ---------- open / close ----------
 async function refresh() {
   try { S = await call('get_state'); } catch (e) { return; }
+  // live value in place, even while a redraw is held back
+  const l = $('luxv'); if (l && S.lux != null) l.textContent = S.lux.toFixed(S.lux < 10 ? 1 : 0);
   render();
 }
 function stopTimers() { timers.forEach(clearInterval); timers = []; }
@@ -451,6 +454,6 @@ window.onOpen = async function () {
   render(true);
   if (S.pin) lock(); else $('lockov').innerHTML = '';
   zbPoll().then(zbDetails); loadUpdates();
-  timers = [setInterval(refresh, 2000), setInterval(zbPoll, 5000), setInterval(zbDetails, 10000)];
+  timers = [setInterval(refresh, 1000), setInterval(zbPoll, 5000), setInterval(zbDetails, 10000)];
 };
 window.onOpen();
