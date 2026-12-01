@@ -1,0 +1,8 @@
+/build/
+/out/
+/build-*.log
+/debian/repo/
+/fake-scratch.img.*
+# written by tauri-build at each build
+/kiosk/gen/
+/kiosk/permissions/
