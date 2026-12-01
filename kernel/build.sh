@@ -39,18 +39,23 @@ make -s -C $SRC O=$PWD/$OBJ defconfig
 $SRC/scripts/kconfig/merge_config.sh -m -O $OBJ $OBJ/.config kernel/config.fragment >/dev/null
 make -s -C $SRC O=$PWD/$OBJ olddefconfig
 rm -f build/*.deb build/*.buildinfo build/*.changes
+# the version is part of the kernel release (7.4.0-rc1-wf2489t-20261130.1200):
+# each update installs beside the running kernel instead of over its modules,
+# and the previous kernel stays as a second extlinux entry (apt autoremove
+# keeps the running, the newest and the previous one)
 # not -s: one line per built file, so the CI log shows progress
-make -C $SRC O=$PWD/$OBJ -j$(nproc) LOCALVERSION=-wf2489t KDEB_PKGVERSION=$VERSION bindeb-pkg
+make -C $SRC O=$PWD/$OBJ -j$(nproc) LOCALVERSION=-wf2489t-$VERSION KDEB_PKGVERSION=$VERSION bindeb-pkg
+KREL=$(cat $OBJ/include/config/kernel.release)
 
 mkdir -p out/kernel && rm -f out/kernel/*.deb
-cp build/linux-image-*-wf2489t_${VERSION}_arm64.deb build/linux-headers-*_${VERSION}_arm64.deb out/kernel/
+cp build/linux-image-${KREL}_${VERSION}_arm64.deb build/linux-headers-${KREL}_${VERSION}_arm64.deb out/kernel/
 
 # Wi-Fi/BT: AIC8800D80 SDIO driver (out of tree) from Radxa's DKMS package,
 # built against this kernel and packaged for it; firmware: debian/build-image.sh
 AIC_VERSION=5.0+git20260123.5f7be68d-10
 AIC_DEB=aic8800-sdio-dkms_${AIC_VERSION}_all.deb
 AIC_SHA256=9dcf24ef5bc5417e06c059d786518728a6439212f457b8c31593f2765e6f95a2
-AIC=build/aic8800 KREL=$(cat $OBJ/include/config/kernel.release)
+AIC=build/aic8800
 mkdir -p build/dl
 [ -f build/dl/$AIC_DEB ] || curl -sSfL -o build/dl/$AIC_DEB \
 	https://github.com/radxa-pkg/aic8800/releases/download/$AIC_VERSION/$AIC_DEB
