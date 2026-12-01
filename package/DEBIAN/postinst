@@ -5,9 +5,12 @@ getent passwd kiosk >/dev/null ||
 	useradd --system --create-home --groups video,render,input,audio kiosk
 # settings (URL, MQTT password): created once, never overwritten
 [ -e /etc/default/kiosk ] || install -m 600 /usr/share/wf2489t/kiosk.default /etc/default/kiosk
-# boot splash: Debian logo with fading stars (in the initramfs)
-if [ "$(plymouth-set-default-theme)" != fade-in ]; then
-	plymouth-set-default-theme fade-in
+# boot splash: Debian's own theme (desktop-base), in the initramfs; older
+# versions of this package set the fade-in theme, which is undone here
+if grep -qs '^Theme=fade-in' /etc/plymouth/plymouthd.conf; then
+	plymouth-set-default-theme --reset
+	update-initramfs -u -k all
+elif [ -z "$2" ]; then
 	update-initramfs -u -k all
 fi
 # kernel command line from /usr/share/u-boot-menu/conf.d/wf2489t.conf

@@ -8,6 +8,9 @@ echo root:admin | chpasswd
 # of the apt repository; the package adds the published repository for updates
 echo "deb [trusted=yes] file:/var/tmp/repo ./" > /etc/apt/sources.list.d/local.list
 apt-get update
+# the boot splash first: its initramfs hook needs a configured fontconfig
+# (/etc/fonts/fonts.conf), which apt may otherwise set up after the kernel
+apt-get install -y --no-install-recommends plymouth-themes desktop-base
 apt-get install -y --no-install-recommends wf2489t
 rm -rf /etc/apt/sources.list.d/local.list /var/tmp/repo
 ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
