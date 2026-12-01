@@ -2,8 +2,9 @@
 # Mainline kernel for the WF2489T as Debian packages (runs in the build container).
 # arm64 defconfig + kernel/config.fragment, board DTS from dts/, kernel/patches/*
 # and the NPU patches (kernel/patches/npu/, until they are upstream).
-# Output: out/kernel/linux-image-*.deb, linux-headers-*.deb, the Wi-Fi driver
-# and linux-image-wf2489t (depends on both, so apt upgrade gets new kernels).
+# Output: out/kernel/linux-image-*.deb, linux-headers-*.deb and
+# linux-image-wf2489t (depends on the kernel and the Wi-Fi firmware, so apt
+# upgrade gets new kernels). Wi-Fi (BCM4381) is mainline brcmfmac, patch 0014.
 # Version: date of the last commit that changed kernel/ or dts/.
 set -eu
 REPO=https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git
@@ -50,50 +51,8 @@ KREL=$(cat $OBJ/include/config/kernel.release)
 mkdir -p out/kernel && rm -f out/kernel/*.deb
 cp build/linux-image-${KREL}_${VERSION}_arm64.deb build/linux-headers-${KREL}_${VERSION}_arm64.deb out/kernel/
 
-# Wi-Fi: Synaptics/Broadcom BCM4381 (AMPAK AP6281S): bcmdhd from Armbian's
-# DKMS package, built against this kernel (mainline brcmfmac has no BCM4381).
-# In-band SDIO interrupt (no DT GPIOs needed), no static buffer module (its
-# 4 MiB contiguous block fails after boot). Firmware: bcmdhd-firmware
-# (debian/build-repo.sh), found by chip name in /lib/firmware/bcmdhd.
-BCM_VERSION=101.10.591.52.27-11
-BCM_DEB=bcmdhd-sdio-dkms_${BCM_VERSION}_all.deb
-BCM_SHA256=3ea1ccb7a2760b470879109c52333cd1a9d67d7f31c8be523d8ebbfca02397cd
-BCM=build/bcmdhd
-mkdir -p build/dl
-[ -f build/dl/$BCM_DEB ] || curl -sSfL -o build/dl/$BCM_DEB \
-	https://github.com/armbian/bcmdhd-dkms/releases/download/$BCM_VERSION/$BCM_DEB
-echo "$BCM_SHA256  build/dl/$BCM_DEB" | sha256sum -c --quiet
-rm -rf $BCM && mkdir -p $BCM && dpkg-deb -x build/dl/$BCM_DEB $BCM/deb
-BCM_SRC=$BCM/deb/usr/src/bcmdhd-sdio-$BCM_VERSION
-for p in kernel/bcmdhd/*.patch; do [ -e "$p" ] || continue; patch -s -p1 -d $BCM_SRC < $p; done
-BCM_FW=/lib/firmware/bcmdhd
-make -s -C $SRC O=$PWD/$OBJ M=$PWD/$BCM_SRC/src -j$(nproc) \
-	CONFIG_BCMDHD_SDIO=y CONFIG_BCMDHD_PCIE= CONFIG_BCMDHD_USB= \
-	CONFIG_BCMDHD_OOB= CONFIG_BCMDHD_DTS= CONFIG_DHD_USE_STATIC_BUF= \
-	CONFIG_BCMDHD_FW_PATH="\"$BCM_FW/fw_bcmdhd.bin\"" \
-	CONFIG_BCMDHD_NVRAM_PATH="\"$BCM_FW/nvram.txt\"" \
-	CONFIG_BCMDHD_CLM_PATH="\"$BCM_FW/clm_bcmdhd.blob\"" modules
-mkdir -p $BCM/pkg/lib/modules/$KREL/updates/bcmdhd
-${CROSS_COMPILE}strip --strip-debug -o $BCM/pkg/lib/modules/$KREL/updates/bcmdhd/bcmdhd_sdio.ko $BCM_SRC/src/bcmdhd_sdio.ko
-mkdir -p $BCM/pkg/DEBIAN
-cat > $BCM/pkg/DEBIAN/control <<CONTROL
-Package: bcmdhd-sdio-modules-$KREL
-Version: $VERSION
-Architecture: arm64
-Maintainer: wf2489t-firmware
-Depends: linux-image-$KREL, bcmdhd-firmware
-Section: kernel
-Priority: optional
-Description: Synaptics/Broadcom bcmdhd SDIO Wi-Fi driver for Linux $KREL
- Armbian's bcmdhd driver (armbian/bcmdhd-dkms $BCM_VERSION) for the BCM4381
- (AP6281S) of the WF2489T, built for the WF2489T kernel $KREL.
-CONTROL
-printf '#!/bin/sh\nset -e\ndepmod -a %s\n' $KREL > $BCM/pkg/DEBIAN/postinst
-cp $BCM/pkg/DEBIAN/postinst $BCM/pkg/DEBIAN/postrm
-chmod 755 $BCM/pkg/DEBIAN/postinst $BCM/pkg/DEBIAN/postrm
-dpkg-deb --root-owner-group -Zxz --build $BCM/pkg out/kernel/bcmdhd-sdio-modules-${KREL}_${VERSION}_arm64.deb >/dev/null
-
-# linux-image-wf2489t: always the current kernel and its Wi-Fi driver
+# linux-image-wf2489t: always the current kernel, and the Wi-Fi firmware
+# (brcmfmac4381-firmware, debian/build-repo.sh)
 M=build/linux-meta
 rm -rf $M && mkdir -p $M/DEBIAN
 cat > $M/DEBIAN/control <<CONTROL
@@ -101,11 +60,11 @@ Package: linux-image-wf2489t
 Version: $VERSION
 Architecture: arm64
 Maintainer: wf2489t-firmware
-Depends: linux-image-$KREL (= $VERSION), bcmdhd-sdio-modules-$KREL (= $VERSION)
+Depends: linux-image-$KREL (= $VERSION), brcmfmac4381-firmware
 Section: kernel
 Priority: optional
 Description: Linux kernel for the WF2489T (meta package)
- Depends on the current mainline kernel for the WF2489T and its Wi-Fi driver.
+ Depends on the current mainline kernel for the WF2489T and its Wi-Fi firmware.
 CONTROL
 dpkg-deb --root-owner-group -Zxz --build $M out/kernel/linux-image-wf2489t_${VERSION}_arm64.deb >/dev/null
 ls -l out/kernel

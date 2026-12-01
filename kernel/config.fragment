@@ -42,3 +42,6 @@ CONFIG_VIDEO_ROCKCHIP_CIF=m
 # NPU: rocket (kernel/patches/npu); clock scaling uses devfreq simple_ondemand (defconfig)
 CONFIG_DRM_ACCEL=y
 CONFIG_DRM_ACCEL_ROCKET=m
+# Wi-Fi: BCM4381 (AMPAK AP6281S) on SDIO, mainline brcmfmac (kernel/patches/0014)
+CONFIG_BRCMFMAC=m
+CONFIG_BRCMFMAC_SDIO=y

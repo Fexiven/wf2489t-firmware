@@ -17,6 +17,9 @@ elif [ -z "$2" ]; then
 fi
 # kernel command line from /usr/share/u-boot-menu/conf.d/wf2489t.conf
 u-boot-update
+# Wi-Fi is mainline brcmfmac now: drop the local workaround that kept the
+# earlier bcmdhd driver from loading (it was created by hand, not packaged)
+rm -f /etc/modprobe.d/wf2489t-no-wifi.conf
 units="kiosk.service wf2489t-mqtt.service wf2489t-person.service"
 # enable each unit once (also units added by an upgrade); a unit disabled
 # later by hand stays disabled

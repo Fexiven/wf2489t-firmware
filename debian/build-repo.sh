@@ -2,10 +2,10 @@
 # The apt repository (flat, signed) for the tablet, in out/repo:
 #   wf2489t                  board support + kiosk (package/)
 #   wf2489t-kiosk            the kiosk app (kiosk/)
-#   linux-image-wf2489t ...  kernel and Wi-Fi driver (make kernel)
+#   linux-image-wf2489t ...  kernel (make kernel)
 #   mesa-teflon-rk3576       Mesa Teflon delegate for the NPU (teflon/)
 #   wf2489t-person-runtime   LiteRT interpreter + model for the person sensor (person/)
-#   bcmdhd-firmware          BCM4381 (AP6281S) Wi-Fi firmware, from Radxa, pinned
+#   brcmfmac4381-firmware    BCM4381 (AP6281S) Wi-Fi firmware, from Radxa, pinned
 # Signed with the key in $WF2489T_SIGNING_KEY (armored secret key) if set;
 # CI publishes it on GitHub Pages. Runs in the build container.
 set -eu
@@ -17,34 +17,41 @@ sh teflon/build.sh
 sh person/build.sh
 sh kiosk/build.sh
 cp out/kiosk/*.deb out/repo/
-cp out/kernel/linux-image-*.deb out/kernel/bcmdhd-sdio-modules-*.deb out/repo/
+cp out/kernel/linux-image-*.deb out/repo/
 
-# BCM4381 (AP6281S) Wi-Fi firmware for the bcmdhd driver (kernel/build.sh):
-# Radxa's rkwifibt files at a pinned commit, packaged here (no blobs in git)
+# BCM4381 (AP6281S) Wi-Fi firmware for mainline brcmfmac (kernel patch 0014):
+# Radxa's rkwifibt files at a pinned commit, under the brcmfmac names
+# (/lib/firmware/brcm/brcmfmac4381-sdio.*, via the merged /usr), packaged
+# here (no blobs in git). Replaces the bcmdhd-firmware package of the
+# earlier out-of-tree bcmdhd driver.
 RKW=b61a1e8499a4f1956ef417cbcfaa6c2cf805ce08
 RKW_URL=https://raw.githubusercontent.com/radxa/rkwifibt/$RKW/firmware/broadcom/AP6281S/wifi
-F=build/bcmdhd-firmware
-rm -rf $F && mkdir -p $F/lib/firmware/bcmdhd $F/DEBIAN
-for f in fw_syn4381a0_sdio.bin:d98c91ecd0fcc2f89163df68244245be43bb6eaf4e035b8a4f26323d136a36ba \
-	nvram_ap6281s.txt:f484ea10bba6d4959301f7c9a132209a375d493ee2177e70fef802bd4c9721f3 \
-	clm_syn4381a0.blob:adc05889b339591a420d40cd68ab5ccb862f64f7b37b919a068ec007001aa02c; do
-	n=${f%%:*}
+F=build/brcmfmac4381-firmware
+rm -rf $F build/bcmdhd-firmware && mkdir -p $F/usr/lib/firmware/brcm $F/DEBIAN
+for f in fw_syn4381a0_sdio.bin:d98c91ecd0fcc2f89163df68244245be43bb6eaf4e035b8a4f26323d136a36ba:bin \
+	nvram_ap6281s.txt:f484ea10bba6d4959301f7c9a132209a375d493ee2177e70fef802bd4c9721f3:txt \
+	clm_syn4381a0.blob:adc05889b339591a420d40cd68ab5ccb862f64f7b37b919a068ec007001aa02c:clm_blob; do
+	n=${f%%:*} sum=${f#*:} ext=${f##*:}
+	sum=${sum%:*}
 	[ -f build/dl/rkwifibt-$n ] || curl -sSfL -o build/dl/rkwifibt-$n $RKW_URL/$n
-	echo "${f#*:}  build/dl/rkwifibt-$n" | sha256sum -c --quiet
-	cp build/dl/rkwifibt-$n $F/lib/firmware/bcmdhd/$n
+	echo "$sum  build/dl/rkwifibt-$n" | sha256sum -c --quiet
+	cp build/dl/rkwifibt-$n $F/usr/lib/firmware/brcm/brcmfmac4381-sdio.$ext
 done
 cat > $F/DEBIAN/control <<CONTROL
-Package: bcmdhd-firmware
+Package: brcmfmac4381-firmware
 Version: 0~git20260414.${RKW%${RKW#???????}}
 Architecture: all
 Maintainer: wf2489t-firmware
+Provides: bcmdhd-firmware
+Replaces: bcmdhd-firmware
+Conflicts: bcmdhd-firmware
 Section: kernel
 Priority: optional
 Description: Wi-Fi firmware for the BCM4381 (AMPAK AP6281S)
- Firmware, NVRAM and CLM for the bcmdhd driver, from radxa/rkwifibt
- (commit $RKW).
+ Firmware, NVRAM and CLM for the mainline brcmfmac driver
+ (brcmfmac4381-sdio.*), from radxa/rkwifibt (commit $RKW).
 CONTROL
-dpkg-deb --root-owner-group -Zxz --build $F out/repo/bcmdhd-firmware_all.deb >/dev/null
+dpkg-deb --root-owner-group -Zxz --build $F out/repo/brcmfmac4381-firmware_all.deb >/dev/null
 cd out/repo
 apt-ftparchive packages . > Packages
 gzip -9nkf Packages
