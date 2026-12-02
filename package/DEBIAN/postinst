@@ -7,31 +7,15 @@ getent passwd kiosk >/dev/null ||
 install -d -o kiosk -g kiosk -m 755 /var/lib/wf2489t-person
 # settings (URL, MQTT password): created once, never overwritten
 [ -e /etc/default/kiosk ] || install -m 600 /usr/share/wf2489t/kiosk.default /etc/default/kiosk
-# boot splash: Debian's own theme (desktop-base), in the initramfs; an earlier
-# build of this package set the fade-in theme, which is undone here
-if grep -qs '^Theme=fade-in' /etc/plymouth/plymouthd.conf; then
-	plymouth-set-default-theme --reset
-	update-initramfs -u -k all
-elif [ -z "$2" ]; then
-	update-initramfs -u -k all
-fi
+# boot splash: Debian's own theme (desktop-base), in the initramfs
+[ -n "$2" ] || update-initramfs -u -k all
 # Wi-Fi region database: our kernel trusts the upstream signing key, not
 # Debian's (which only Debian's kernel has), so use wireless-regdb's
 # upstream-signed copy; with Debian's the kernel stays at region 00
 update-alternatives --set regulatory.db /lib/firmware/regulatory.db-upstream >/dev/null
 # kernel command line from /usr/share/u-boot-menu/conf.d/wf2489t.conf
 u-boot-update
-# Wi-Fi is mainline brcmfmac now: drop the local workaround that kept the
-# earlier bcmdhd driver from loading (it was created by hand, not packaged)
-rm -f /etc/modprobe.d/wf2489t-no-wifi.conf
 units="kiosk.service wf2489t-person.service"
-# wf2489t-mqtt (LED ring, light sensor, temperature in Home Assistant) is part
-# of the kiosk app now: stop it and drop its enable link (its last LED setting,
-# /var/lib/wf2489t-led/state, is the app's first one)
-if [ -n "$2" ]; then
-	[ -d /run/systemd/system ] && systemctl stop wf2489t-mqtt.service 2>/dev/null || true
-	deb-systemd-helper purge wf2489t-mqtt.service >/dev/null 2>&1 || true
-fi
 # enable each unit once (also units added by an upgrade); a unit disabled
 # later by hand stays disabled
 for u in $units; do
@@ -42,12 +26,6 @@ for u in $units; do
 		deb-systemd-helper update-state $u
 	fi
 done
-# a tablet that had the NetworkManager test build of this package: its guard
-# file kept NetworkManager away from all devices and networkd in charge; keep
-# NetworkManager switched off
-if [ -e /etc/NetworkManager/conf.d/99-wf2489t-migrating.conf ]; then
-	systemctl disable NetworkManager.service 2>/dev/null || true
-fi
 if [ -z "$2" ]; then
 	# first install
 	systemctl enable systemd-networkd.service systemd-resolved.service systemd-timesyncd.service

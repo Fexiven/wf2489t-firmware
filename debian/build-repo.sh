@@ -22,12 +22,11 @@ cp out/kernel/linux-image-*.deb out/repo/
 # BCM4381 (AP6281S) Wi-Fi firmware for mainline brcmfmac (kernel patch 0014):
 # Radxa's rkwifibt files at a pinned commit, under the brcmfmac names
 # (/lib/firmware/brcm/brcmfmac4381-sdio.*, via the merged /usr), packaged
-# here (no blobs in git). Replaces the bcmdhd-firmware package of the
-# earlier out-of-tree bcmdhd driver.
+# here (no blobs in git).
 RKW=b61a1e8499a4f1956ef417cbcfaa6c2cf805ce08
 RKW_URL=https://raw.githubusercontent.com/radxa/rkwifibt/$RKW/firmware/broadcom/AP6281S/wifi
 F=build/brcmfmac4381-firmware
-rm -rf $F build/bcmdhd-firmware && mkdir -p $F/usr/lib/firmware/brcm $F/DEBIAN
+rm -rf $F && mkdir -p $F/usr/lib/firmware/brcm $F/DEBIAN
 for f in fw_syn4381a0_sdio.bin:d98c91ecd0fcc2f89163df68244245be43bb6eaf4e035b8a4f26323d136a36ba:bin \
 	nvram_ap6281s.txt:f484ea10bba6d4959301f7c9a132209a375d493ee2177e70fef802bd4c9721f3:txt \
 	clm_syn4381a0.blob:adc05889b339591a420d40cd68ab5ccb862f64f7b37b919a068ec007001aa02c:clm_blob; do
@@ -42,9 +41,6 @@ Package: brcmfmac4381-firmware
 Version: 0~git20260414.${RKW%${RKW#???????}}
 Architecture: all
 Maintainer: wf2489t-firmware
-Provides: bcmdhd-firmware
-Replaces: bcmdhd-firmware
-Conflicts: bcmdhd-firmware
 Section: kernel
 Priority: optional
 Description: Wi-Fi firmware for the BCM4381 (AMPAK AP6281S)

@@ -13,9 +13,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const LED: &str = "/sys/class/leds/rgb:status";
-/// the earlier wf2489t-mqtt service's state ("on|off,brightness,red,green,blue"):
-/// the first setting of a tablet that had it
-const OLD_STATE: &str = "/var/lib/wf2489t-led/state";
 const FULL_LUX: f64 = 400.0;
 const FLASH: Duration = Duration::from_secs(2);
 
@@ -30,18 +27,7 @@ pub struct LedConf {
 }
 
 impl Default for LedConf {
-    fn default() -> Self {
-        let mut c = LedConf { on: false, rgb: [255, 255, 255], brightness: 255, dim: false, flash: false };
-        let old = rd(OLD_STATE);
-        let v: Vec<&str> = old.split(',').collect();
-        if let [s, b, r, g, bl] = v[..] {
-            if let (Ok(b), Ok(r), Ok(g), Ok(bl)) = (b.parse(), r.parse(), g.parse(), bl.parse()) {
-                c = LedConf { on: s == "on", rgb: [r, g, bl], brightness: b, ..c };
-            }
-        }
-        c.brightness = c.brightness.max(1);
-        c
-    }
+    fn default() -> Self { LedConf { on: false, rgb: [255, 255, 255], brightness: 255, dim: false, flash: false } }
 }
 
 /// write one attribute; the first failure is logged (it is retried on every change)

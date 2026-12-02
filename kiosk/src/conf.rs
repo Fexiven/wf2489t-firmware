@@ -1,6 +1,5 @@
 // App settings in ~/.config/wf2489t-kiosk.json. Auto brightness starts as KIOSK_AUTO_BRIGHTNESS (yes unless "no") until changed here,
-// the person wake mode as KIOSK_PERSON_WAKE ("near", anything else = room), the LED ring
-// as the earlier wf2489t-mqtt service left it (led.rs).
+// the person wake mode as KIOSK_PERSON_WAKE ("near", anything else = room).
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

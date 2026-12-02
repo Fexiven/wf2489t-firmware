@@ -9,6 +9,6 @@ purge)
 	deb-systemd-helper purge $units >/dev/null || true
 	deb-systemd-helper unmask $units >/dev/null || true
 	rm -f /etc/default/kiosk
-	rm -rf /var/lib/wf2489t-led /var/lib/wf2489t-person
+	rm -rf /var/lib/wf2489t-person
 	;;
 esac

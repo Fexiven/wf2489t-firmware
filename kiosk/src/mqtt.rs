@@ -16,8 +16,6 @@
 //   person_room/state, person_near/state, person/info ({count, score %}), person/npu ({load, freq, temp, check})
 // Commands (not retained): wf2489t/<id>/display/power/set (ON/OFF), display/brightness/set, auto_brightness/set (ON/OFF),
 //   led_ring/set (JSON)
-// The LED ring was a template light of the earlier wf2489t-mqtt service
-// (homeassistant/light/<id>/led_ring/config): a retained config there is cleared.
 use crate::display::rd;
 use crate::Kiosk;
 use rumqttc::{Client, Event, LastWill, MqttOptions, Packet, QoS};
@@ -31,7 +29,7 @@ pub fn device_id() -> String {
     if mac.is_empty() {
         let mut names: Vec<String> = std::fs::read_dir("/sys/class/net").into_iter().flatten().flatten()
             .map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n != "lo").collect();
-        names.sort(); // the same first interface as the mqtt and person scripts (ls)
+        names.sort();
         mac = names.first().map(|n| rd(&format!("/sys/class/net/{n}/address"))).unwrap_or_default();
     }
     format!("wf2489t-{}-kiosk", mac.replace(':', ""))
@@ -59,7 +57,6 @@ fn options(suffix: &str) -> Option<MqttOptions> {
 const STATES: [&str; 12] = ["display/power/state", "display/brightness/state", "auto_brightness/state",
     "led_ring/state", "ambient_light/state", "soc_temperature/state", "person/availability", "person_room/state",
     "person_near/state", "person/info", "person/npu", "availability"];
-const OLD_LED: &str = "led_ring/config"; // under homeassistant/light/<id>/
 
 /// processor temperature in °C (thermal zone package-thermal)
 fn soc_temp() -> Option<i64> {
@@ -141,7 +138,6 @@ pub fn start(k: Arc<Kiosk>) {
     let Some(mut o) = options("") else { eprintln!("no KIOSK_MQTT_URL: no MQTT"); return };
     k.set_mqtt("connecting");
     let id = device_id();
-    let id2 = id.clone();
     let b = format!("wf2489t/{id}");
     o.set_last_will(LastWill::new(format!("{b}/availability"), "offline", QoS::AtLeastOnce, true));
     let (client, mut conn) = Client::new(o, 50);
@@ -188,15 +184,7 @@ pub fn start(k: Arc<Kiosk>) {
                     for t in ["display/power/set", "display/brightness/set", "auto_brightness/set", "led_ring/set"] {
                         let _ = client.subscribe(format!("{b}/{t}"), QoS::AtLeastOnce);
                     }
-                    // the earlier LED ring entity: its retained config arrives here and is cleared
-                    let _ = client.subscribe(format!("homeassistant/light/{id2}/{OLD_LED}"), QoS::AtLeastOnce);
                     fresh.store(true, Ordering::Relaxed);
-                }
-                Ok(Event::Incoming(Packet::Publish(p))) if p.topic.ends_with(OLD_LED) => {
-                    if !p.payload.is_empty() {
-                        eprintln!("clearing the old LED ring entity {}", p.topic);
-                        let _ = client.publish(p.topic.clone(), QoS::AtLeastOnce, true, "");
-                    }
                 }
                 Ok(Event::Incoming(Packet::Publish(p))) => {
                     let msg = String::from_utf8_lossy(&p.payload).trim().to_string();
@@ -224,7 +212,6 @@ pub fn remove() {
     let id = device_id();
     let b = format!("wf2489t/{id}");
     let mut topics: Vec<String> = discovery(&id).into_iter().map(|(t, _)| t).collect();
-    topics.push(format!("homeassistant/light/{id}/{OLD_LED}"));
     for t in STATES { topics.push(format!("{b}/{t}")) }
     let (client, mut conn) = Client::new(o, 50);
     for t in &topics { client.publish(t.as_str(), QoS::AtLeastOnce, true, "").unwrap(); }
