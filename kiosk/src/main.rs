@@ -1,5 +1,5 @@
-// WF2489T kiosk: Home Assistant in a WebKitGTK window (Tauri 2), a gear button that
-// opens a bundled settings page (second window), backlight and LED ring control, MQTT device.
+// WF2489T kiosk: the settings page (a WebKitGTK window, Tauri 2; Home Assistant and Spotify
+// are Chromium windows next to it, see kiosk-session), backlight and LED ring control, MQTT device.
 mod conf;
 mod display;
 mod led;
@@ -11,7 +11,6 @@ mod zigbee_ui;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, AtomicI32};
 use std::sync::{Arc, Mutex};
-use tauri::ipc::CapabilityBuilder;
 use tauri::{AppHandle, Manager, State, Theme, WebviewUrl, WebviewWindowBuilder};
 
 /// package version (date of the last commit, set by the build), else the crate version
@@ -29,97 +28,12 @@ impl Kiosk {
     pub fn set_mqtt(&self, s: &str) { *self.mqtt.lock().unwrap() = s.to_string() }
 }
 
-// the gear button and the tap fix, injected into every page of the Home Assistant window
-const INIT_JS: &str = concat!(include_str!("gear.js"), include_str!("tap.js"));
-
-const CONNECTING: &str = "<html><body style='background:#111;color:#ccc;font:24px sans-serif;display:flex;\
-align-items:center;justify-content:center;height:90vh'>Connecting to Home Assistant…</body></html>";
-
-/// An http(s) URL with a host (other schemes and opaque origins are refused).
-fn http_url(url: &str) -> Option<tauri::Url> {
-    url.parse::<tauri::Url>().ok().filter(|u| matches!(u.scheme(), "http" | "https") && u.host().is_some())
-}
-
-/// Let pages from this URL's origin call `open_settings` (and nothing else); once per origin.
-fn allow_origin(app: &AppHandle, url: &str) {
-    static DONE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-    let Some(u) = http_url(url) else { return };
-    let origin = u.origin().ascii_serialization();
-    let mut done = DONE.lock().unwrap();
-    if done.contains(&origin) { return }
-    done.push(origin.clone());
-    let cap = CapabilityBuilder::new(format!("ha-{origin}")).remote(format!("{origin}/*"))
-        .window("main").permission("allow-open-settings");
-    if let Err(e) = app.add_capability(cap) { eprintln!("capability {origin}: {e}") }
-}
-
-pub fn navigate(app: &AppHandle, url: &str) {
-    let (Some(w), Some(u)) = (app.get_webview_window("main"), http_url(url)) else {
-        eprintln!("not an http(s) URL, ignored: {url}");
-        return;
-    };
-    let _ = w.navigate(u);
-}
-
-pub fn reload_home(app: &AppHandle) {
-    let url = app.state::<Arc<Kiosk>>().conf.lock().unwrap().ha_url();
-    navigate(app, &url);
-}
-
-// WebKit signals: reload after a web process crash, "connecting" page + retry every
-// 10 s when HA cannot be reached, and a hang check (no JS answer in 30 s -> restart).
+// reload the settings page after a WebKit web process crash
 fn webkit_hooks(app: &AppHandle) {
-    use webkit2gtk::{glib, WebViewExt};
+    use webkit2gtk::WebViewExt;
     if let Some(w) = app.get_webview_window("settings") {
         let _ = w.with_webview(|pv| { pv.inner().connect_web_process_terminated(|wv, _| wv.reload()); });
     }
-    let w = app.get_webview_window("main").unwrap();
-    let app = app.clone();
-    let _ = w.with_webview(move |pv| {
-        let wv = pv.inner();
-        let a = app.clone();
-        wv.connect_web_process_terminated(move |_, reason| {
-            eprintln!("web process terminated ({reason:?}), reloading");
-            let a = a.clone();
-            glib::timeout_add_seconds_local_once(2, move || reload_home(&a));
-        });
-        let a = app.clone();
-        wv.connect_load_failed(move |wv, _, uri, err| {
-            if err.matches(webkit2gtk::NetworkError::Cancelled) { return false }
-            eprintln!("load {uri} failed: {err}, retry in 10 s");
-            wv.load_alternate_html(CONNECTING, uri, None);
-            let a = a.clone();
-            glib::timeout_add_seconds_local_once(10, move || reload_home(&a));
-            true
-        });
-        let answered = std::rc::Rc::new(std::cell::Cell::new(true));
-        glib::timeout_add_seconds_local(30, move || {
-            if !answered.get() {
-                eprintln!("web page hangs, restarting the web process");
-                wv.terminate_web_process();
-            }
-            answered.set(false);
-            let ans = answered.clone();
-            wv.evaluate_javascript("1", None, None, None::<&webkit2gtk::gio::Cancellable>, move |_| ans.set(true));
-            glib::ControlFlow::Continue
-        });
-    });
-}
-
-#[tauri::command]
-fn open_settings(app: AppHandle) {
-    if let Some(w) = app.get_webview_window("settings") {
-        let _ = w.show();
-        let _ = w.maximize();
-        let _ = w.set_focus();
-        let _ = w.eval("window.onOpen && onOpen()");
-    }
-}
-
-#[tauri::command]
-fn close_settings(app: AppHandle) {
-    if let Some(w) = app.get_webview_window("settings") { let _ = w.hide(); }
-    if let Some(w) = app.get_webview_window("main") { let _ = w.set_focus(); }
 }
 
 // async: runs off the GTK main thread (it calls ip, iw, reads sysfs)
@@ -136,12 +50,12 @@ async fn get_state(k: State<'_, Arc<Kiosk>>) -> Result<Value, String> {
         "country": c.country.clone(), "tx_normal": tx_normal, "tx_max": tx_max, "wifi_reg": net::reg_country(),
         "brightness": k.percent(), "auto": c.auto_brightness, "lux": lux, "on": on,
         "timeout": c.screen_off_min, "touch": k.touch_found(),
-        "url": c.ha_url(), "pin": !c.pin.is_empty(),
+        "url": std::env::var("KIOSK_URL").unwrap_or_default(), "pin": !c.pin.is_empty(),
         "net": net::interfaces(), "wifi": net::wifi_status(),
         "host": display::rd("/etc/hostname"), "temp": temp, "uptime_h": up / 3600.0,
         "version": VERSION, "mqtt_id": mqtt::device_id(),
         "mqtt": std::env::var("KIOSK_MQTT_URL").unwrap_or_default(), "mqtt_state": k.mqtt.lock().unwrap().clone(),
-        "zoom": (c.zoom * 100.0).round(), "gateway": net::gateway(),
+        "gateway": net::gateway(),
         "kernel": display::rd("/proc/sys/kernel/osrelease"), "uboot": display::rd("/proc/device-tree/chosen/u-boot,version").trim_end_matches('\0').to_string(), "debian": display::rd("/etc/debian_version"),
         "serial": display::rd("/sys/firmware/devicetree/base/serial-number").trim_end_matches('\0'),
         "mem": mem(), "disk": disk("/"), "person": person_json(&c),
@@ -237,20 +151,6 @@ fn set_timeout(k: State<Arc<Kiosk>>, minutes: u32) {
 }
 
 #[tauri::command]
-fn set_url(app: AppHandle, k: State<Arc<Kiosk>>, url: String) -> Result<(), String> {
-    let url = url.trim().to_string();
-    if http_url(&url).is_none() { return Err("The URL must start with http:// or https://".into()) }
-    allow_origin(&app, &url);
-    { let mut c = k.conf.lock().unwrap(); c.url = url; c.save(); }
-    reload_home(&app);
-    close_settings(app);
-    Ok(())
-}
-
-#[tauri::command]
-fn reload(app: AppHandle) { reload_home(&app); close_settings(app) }
-
-#[tauri::command]
 fn set_pin(k: State<Arc<Kiosk>>, pin: String) -> Result<(), String> {
     if !pin.is_empty() && !(pin.len() == 4 && pin.chars().all(|c| c.is_ascii_digit())) {
         return Err("The PIN must be 4 digits".into());
@@ -295,15 +195,6 @@ async fn set_country(k: State<'_, Arc<Kiosk>>, code: String) -> Result<(), Strin
 /// Backlight off now (as after the timeout); a touch turns it on again.
 #[tauri::command]
 fn screen_off(k: State<Arc<Kiosk>>) { k.power(false, false) }
-
-/// Page zoom of the Home Assistant window, 50..200 %.
-#[tauri::command]
-fn set_zoom(app: AppHandle, k: State<Arc<Kiosk>>, percent: f64) -> Result<(), String> {
-    let z = percent.clamp(50.0, 200.0) / 100.0;
-    { let mut c = k.conf.lock().unwrap(); c.zoom = z; c.save(); }
-    let w = app.get_webview_window("main").ok_or("no main window")?;
-    w.set_zoom(z).map_err(|e| e.to_string())
-}
 
 /// Quit; kiosk-session starts the app again after 3 s.
 #[tauri::command]
@@ -354,29 +245,21 @@ fn main() {
     let k2 = k.clone();
     tauri::Builder::default()
         .manage(k)
-        .invoke_handler(tauri::generate_handler![open_settings, close_settings, get_state, set_brightness,
-            set_auto, set_timeout, set_url, reload, set_pin, check_pin, zigbee_status, zigbee_mode, zigbee_cmd, zigbee_tx, set_country,
-            screen_off, set_zoom, restart_app, reboot, updates, get_person, set_person, set_led])
+        .invoke_handler(tauri::generate_handler![get_state, set_brightness,
+            set_auto, set_timeout, set_pin, check_pin, zigbee_status, zigbee_mode, zigbee_cmd, zigbee_tx, set_country,
+            screen_off, restart_app, reboot, updates, get_person, set_person, set_led])
         .setup(move |app| {
             // the Country setting's Wi-Fi regulatory domain, at every start (only here,
             // and only with a Wi-Fi adapter: see net::set_reg)
             let country = k2.conf.lock().unwrap().country.clone();
             std::thread::spawn(move || net::set_reg(&country));
-            let url = k2.conf.lock().unwrap().ha_url();
-            allow_origin(app.handle(), &url);
             // maximized, not fullscreen: the on-screen keyboard then shrinks the window
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.parse()?))
-                .title("Kiosk").decorations(false).maximized(true).theme(Some(Theme::Dark))
-                .initialization_script(INIT_JS).build()?;
-            let zoom = k2.conf.lock().unwrap().zoom;
-            if zoom != 1.0 { if let Some(w) = app.get_webview_window("main") { let _ = w.set_zoom(zoom); } }
             WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
-                .title("Settings").decorations(false).maximized(true).theme(Some(Theme::Dark))
-                .visible(false).build()?;
+                .title("Settings").decorations(false).maximized(true).theme(Some(Theme::Dark)).build()?;
             webkit_hooks(app.handle());
             display::start(k2.clone());
             led::start(k2.clone());
-            mqtt::start(app.handle().clone(), k2.clone());
+            mqtt::start(k2.clone());
             Ok(())
         })
         .run(tauri::generate_context!())

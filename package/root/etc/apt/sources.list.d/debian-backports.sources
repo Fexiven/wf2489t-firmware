@@ -1,0 +1,8 @@
+# Debian backports for trixie, contrib only: widevine-installer (for Spotify:
+# `apt install widevine-installer`, then run `widevine-installer` once; it downloads
+# Google's Widevine and asks to accept its licence). Backports never replace
+# installed packages by themselves (apt prefers the release).
+Types: deb
+URIs: https://deb.debian.org/debian
+Suites: trixie-backports
+Components: contrib

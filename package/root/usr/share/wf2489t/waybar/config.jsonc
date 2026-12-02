@@ -1,0 +1,14 @@
+// The bar on the left: one button per page (kiosk-bar show), the page in front
+// marked (signal 8 from kiosk-bar), the on-screen keyboard button at the bottom.
+{
+  "layer": "top", "position": "left", "width": 88, "exclusive": true, "spacing": 8,
+  "modules-left": ["custom/ha", "custom/spotify", "custom/settings"],
+  "modules-right": ["custom/keyboard"],
+  "custom/ha":       { "exec": "/usr/libexec/wf2489t/kiosk-bar icon ha home", "return-type": "json", "interval": "once", "signal": 8,
+                       "tooltip": false, "on-click": "/usr/libexec/wf2489t/kiosk-bar show ha" },
+  "custom/spotify":  { "exec": "/usr/libexec/wf2489t/kiosk-bar icon spotify music_note", "return-type": "json", "interval": "once", "signal": 8,
+                       "tooltip": false, "on-click": "/usr/libexec/wf2489t/kiosk-bar show spotify" },
+  "custom/settings": { "exec": "/usr/libexec/wf2489t/kiosk-bar icon settings settings", "return-type": "json", "interval": "once", "signal": 8,
+                       "tooltip": false, "on-click": "/usr/libexec/wf2489t/kiosk-bar show settings" },
+  "custom/keyboard": { "format": "keyboard", "tooltip": false, "on-click": "/usr/libexec/wf2489t/kiosk-bar keyboard" }
+}

@@ -1,6 +1,6 @@
 #!/bin/sh
-# wf2489t-kiosk: the kiosk app (Home Assistant view, settings page, backlight,
-# MQTT device) and the Zigbee router wf2489t-zigbee (kiosk/zigbee/), built with Debian's own Rust for
+# wf2489t-kiosk: the kiosk app (settings page, backlight, LED ring, MQTT device)
+# and the Zigbee router wf2489t-zigbee (kiosk/zigbee/), built with Debian's own Rust for
 # arm64 (crates fetched by cargo at the versions in Cargo.lock); the settings
 # page (ui/) is embedded in the binary.
 # Version: date of the last commit that changed kiosk/.

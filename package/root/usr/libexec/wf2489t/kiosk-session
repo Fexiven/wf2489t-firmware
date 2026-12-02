@@ -1,15 +1,29 @@
 #!/bin/sh
-# Started by labwc: the on-screen keyboard (pops up in text fields) and the
-# kiosk app (wf2489t-kiosk), restarted if it exits. The app reads its settings
-# (KIOSK_URL, KIOSK_MQTT_*, KIOSK_AUTO_BRIGHTNESS) from the environment that
-# kiosk.service loads from /etc/default/kiosk.
+# Started by labwc: the on-screen keyboard (pops up in text fields), the bar on the
+# left (waybar), Home Assistant (KIOSK_URL) and Spotify in borderless Chromium windows
+# next to it, and the kiosk app (settings window, backlight, LED ring, MQTT). Each one
+# is started again if it exits. KIOSK_* come from /etc/default/kiosk (kiosk.service).
 gsettings set org.gnome.desktop.a11y.applications screen-keyboard-enabled true
 gsettings set org.gnome.desktop.interface color-scheme prefer-dark
 gsettings set org.gnome.desktop.input-sources sources "[('xkb', 'de')]"
 export GTK_THEME=Adwaita:dark
-squeekboard &
 
-while :; do
-	/usr/bin/wf2489t-kiosk
-	sleep 3
-done
+keep() { while :; do "$@"; sleep 3; done; }
+keep /usr/bin/wf2489t-kiosk &
+# only the app needs the MQTT login: nothing started after it gets it
+unset KIOSK_MQTT_USER KIOSK_MQTT_PASSWORD
+squeekboard &
+keep waybar -c /usr/share/wf2489t/waybar/config.jsonc -s /usr/share/wf2489t/waybar/style.css &
+# web NAME URL [FLAGS]: one Chromium profile per page, so each page is its own
+# process (restarted on its own, and its flags apply to that page only)
+web() {
+	n=$1 u=$2; shift 2
+	keep chromium --ozone-platform=wayland --enable-wayland-ime --no-first-run --password-store=basic \
+		--start-maximized --user-data-dir="$HOME/.config/chromium-$n" "$@" --app="$u"
+}
+# Spotify 1.5x larger: its desktop layout is made for a mouse at arm's length
+web spotify https://open.spotify.com --force-device-scale-factor=1.5 &
+web ha "$KIOSK_URL" &
+# Home Assistant in front once its window is there
+wlrctl toplevel waitfor "app_id:$(/usr/libexec/wf2489t/kiosk-bar id ha)" && /usr/libexec/wf2489t/kiosk-bar show ha
+wait

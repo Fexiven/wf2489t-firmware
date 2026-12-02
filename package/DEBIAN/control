@@ -6,12 +6,14 @@ Priority: optional
 Depends: linux-image-wf2489t, u-boot-menu, firmware-realtek, wpasupplicant, iw,
  wireless-regdb, systemd-resolved, systemd-timesyncd, gpiod, i2c-tools,
  alsa-utils, pipewire, pipewire-pulse, pipewire-alsa, wireplumber,
- pulseaudio-utils, labwc, squeekboard, dconf-gsettings-backend, libglib2.0-bin,
+ pulseaudio-utils, labwc, squeekboard, waybar, wlrctl, chromium,
+ fonts-material-design-icons-iconfont, dconf-gsettings-backend, libglib2.0-bin,
  adwaita-icon-theme, librsvg2-common, dbus-user-session, libpam-systemd,
  libgl1-mesa-dri, fonts-dejavu-core, fonts-noto-color-emoji, unattended-upgrades, wf2489t-kiosk, mosquitto-clients, sudo,
  python3, python3-numpy, v4l-utils, plymouth, plymouth-themes, desktop-base,
  mesa-teflon-rk3576, wf2489t-person-runtime
 Description: WF2489T wall tablet: Home Assistant kiosk and board support
- Boot splash (Debian's own theme), kiosk (labwc, wf2489t-kiosk, squeekboard) on the display, a camera person
+ Boot splash (Debian's own theme), kiosk on the display (labwc, a bar, Home
+ Assistant and Spotify in Chromium, wf2489t-kiosk settings, squeekboard), a camera person
  sensor (on the NPU) in Home Assistant via MQTT, Ethernet and
  Wi-Fi via DHCP, and the kernel for the board. Kiosk settings: /etc/default/kiosk.

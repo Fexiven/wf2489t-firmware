@@ -1,5 +1,4 @@
-// App settings in ~/.config/wf2489t-kiosk.json. Empty url = KIOSK_URL from /etc/default/kiosk;
-// auto brightness starts as KIOSK_AUTO_BRIGHTNESS (yes unless "no") until changed here,
+// App settings in ~/.config/wf2489t-kiosk.json. Auto brightness starts as KIOSK_AUTO_BRIGHTNESS (yes unless "no") until changed here,
 // the person wake mode as KIOSK_PERSON_WAKE ("near", anything else = room), the LED ring
 // as the earlier wf2489t-mqtt service left it (led.rs).
 use serde::{Deserialize, Serialize};
@@ -8,20 +7,18 @@ use sha2::{Digest, Sha256};
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct Conf {
-    pub url: String,
     pub auto_brightness: bool,
     pub brightness: f64,     // manual level, raw backlight value
     pub screen_off_min: u32, // 0 = never
     pub pin: String,         // "salt:sha256hex", empty = no PIN
     pub country: String,     // ISO code (DE, AT, CH, GB, US) or "00" = other: Zigbee power limits
-    pub zoom: f64,           // page zoom of the Home Assistant window (1.0 = 100 %)
     pub person_wake: String, // screen on for a person "room" (anywhere in the picture) or only "near"
     pub led: crate::led::LedConf, // LED ring (led.rs)
 }
 
 impl Default for Conf {
     fn default() -> Self {
-        Conf { url: String::new(), auto_brightness: std::env::var("KIOSK_AUTO_BRIGHTNESS").map_or(true, |v| v != "no"), brightness: 128.0, screen_off_min: default_screen_off(), pin: String::new(), country: "DE".into(), zoom: 1.0, person_wake: default_wake(), led: Default::default() }
+        Conf { auto_brightness: std::env::var("KIOSK_AUTO_BRIGHTNESS").map_or(true, |v| v != "no"), brightness: 128.0, screen_off_min: default_screen_off(), pin: String::new(), country: "DE".into(), person_wake: default_wake(), led: Default::default() }
     }
 }
 
@@ -54,10 +51,6 @@ impl Conf {
         if let Err(e) = r {
             eprintln!("save {p}: {e}");
         }
-    }
-    pub fn ha_url(&self) -> String {
-        if !self.url.is_empty() { return self.url.clone() }
-        std::env::var("KIOSK_URL").unwrap_or_else(|_| "http://homeassistant.local:8123".into())
     }
     pub fn set_pin(&mut self, pin: &str) {
         if pin.is_empty() { self.pin.clear(); return }

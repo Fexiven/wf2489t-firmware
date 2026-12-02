@@ -1,0 +1,7 @@
+/* icons: Material Icons ligatures (the button text is the icon name) */
+* { font-family: "Material Icons"; font-size: 44px; border: none; border-radius: 0; }
+window#waybar { background: #111418; }
+#custom-ha, #custom-spotify, #custom-settings, #custom-keyboard {
+  color: #8a9199; padding: 18px 0; margin: 8px 10px; border-radius: 18px; background: transparent; }
+/* the page in front, in Home Assistant's blue */
+#custom-ha.active, #custom-spotify.active, #custom-settings.active { color: #fff; background: #03a9f4; }

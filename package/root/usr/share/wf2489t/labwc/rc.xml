@@ -1,6 +1,7 @@
 <?xml version="1.0"?>
-<!-- Kiosk: no window decorations. The kiosk app's windows are maximized, so
-     the on-screen keyboard shrinks them instead of covering the page. -->
+<!-- Kiosk: no window decorations. The windows (Chromium, the settings) are
+     maximized next to the bar, so the on-screen keyboard shrinks them instead
+     of covering the page. -->
 <labwc_config>
   <core>
     <decoration>server</decoration>

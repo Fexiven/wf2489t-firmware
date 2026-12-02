@@ -1,8 +1,8 @@
 // Tablet settings page: categories on the left, the chosen page on the right.
-// State comes from the app (get_state every 1 s, zigbee_status every 5 s while open);
+// State comes from the app (get_state every 1 s, zigbee_status every 5 s while in front);
 // each page is a function that returns HTML from that state. The right side is only
-// redrawn when its HTML changed and no finger, slider or text field is busy, so the
-// polling never takes a tap or a half-typed address away.
+// redrawn when its HTML changed and no finger or slider is busy, so the polling
+// never takes a tap away.
 'use strict';
 const $ = id => document.getElementById(id);
 const call = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args || {});
@@ -179,20 +179,11 @@ const PAGES = {
   },
 
   ha: () => ({ title: 'Home Assistant', html:
-    group('Address', `
-      <div class="row col"><div class="field"><input id="url" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"
-          value="${esc(S.url)}" aria-label="Home Assistant address" onfocus="kbFocus(this)" onkeydown="if (event.key === 'Enter') saveUrl()">
-        <button class="btn pri" onclick="saveUrl()">Save</button></div>
-        <div class="err-line" id="urlerr" hidden></div>
-        <div class="sub" style="font-size:16px;color:var(--dim)">Include the dashboard to start on, for example …/lovelace/kitchen. Saving reloads Home Assistant.</div></div>`) +
-    group('Page', `
-      <div class="row col"><div class="t">Zoom<div class="sub">Larger text and cards for reading from further away</div></div>
-        ${seg(S.zoom, [[80, '80 %'], [90, '90 %'], [100, '100 %'], [110, '110 %'], [125, '125 %'], [150, '150 %']], 'setZoom')}</div>
-      ${row('Reload the dashboard', 'Loads the page again and goes back to it', `<button class="btn" onclick="call('reload')">${ic('restart')} Reload</button>`)}`) +
+    group('', row('Address', 'Set in /etc/default/kiosk (KIOSK_URL)', val(S.url || '–'))) +
     group('Connection', S.mqtt
       ? row('MQTT', `${esc(S.mqtt)} · device ${esc(S.mqtt_id)}${['connected', 'connecting', 'off'].includes(S.mqtt_state) ? '' : `<br>${esc(S.mqtt_state)}`}`,
           S.mqtt_state === 'connected' ? chip('ok', 'Connected') : S.mqtt_state === 'connecting' ? chip('warn', 'Connecting') : chip('err', 'Not connected'))
-        + row('Shown in Home Assistant as', 'WF2489T Kiosk: display, brightness, auto brightness, reload, page address, LED ring, ambient light, processor temperature')
+        + row('Shown in Home Assistant as', 'WF2489T Kiosk: display, brightness, auto brightness, LED ring, ambient light, processor temperature')
       : row('MQTT', 'Not set up (KIOSK_MQTT_URL in /etc/default/kiosk)', chip('', 'MQTT off'))) }),
 
   net: () => {
@@ -373,8 +364,7 @@ function go(page, a = null) {
   if (page === 'system' || page === 'updates') loadUpdates();
 }
 function goBack() { const p = PAGES[cur](arg); if (p.back) go(p.back); }
-const canRender = () => !dragging && Date.now() > touchUntil && cur !== 'pin' &&
-  !(document.activeElement && document.activeElement.tagName === 'INPUT' && document.activeElement.type === 'text');
+const canRender = () => !dragging && Date.now() > touchUntil && cur !== 'pin';
 function render(force) {
   if (!S) return;
   $('cats').innerHTML = CATS.map(c => `<button class="cat ${c.id === topCat ? 'sel' : ''}" onclick="go('${c.id}')">
@@ -424,7 +414,6 @@ function bright(el) {
 function brightDone(el) { dragging = false; call('set_brightness', { percent: +el.value, save: true }).catch(fail); }
 function setAuto() { S.auto = !S.auto; render(true); call('set_auto', { on: S.auto }).catch(fail); }
 function setTimeoutMin(m) { S.timeout = m; render(true); call('set_timeout', { minutes: m }).catch(fail); }
-function setZoom(p) { S.zoom = p; render(true); call('set_zoom', { percent: p }).catch(fail); }
 // LED ring
 function ledSet(o, save = true) {
   Object.assign(S.led, o);
@@ -463,11 +452,6 @@ function advMove(el, lo, hi, kind) {
   $(el.id + 'v').textContent = kind === 'thr' ? v.toFixed(2) : pct(v);
 }
 function advDone(el, id) { dragging = false; personSet(id === 'thr' ? { threshold: el.value / 100 } : { near: el.value / 100 }); }
-async function saveUrl() {
-  const f = $('url'), e = $('urlerr');
-  try { e.hidden = true; await call('set_url', { url: f.value }); f.blur(); }  // closes the settings
-  catch (err) { e.textContent = String(err); e.hidden = false; }
-}
 async function setCountry(c) {
   S.country = c; render(true);
   try { await call('set_country', { code: c }); toast('Country: ' + countryName(c)); } catch (e) { fail(e); }
@@ -533,7 +517,7 @@ function keypad(mode) {
   pinMode = mode; pinBuf = ''; pinFirst = '';
   const k = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button onclick="pk('${n}')">${n}</button>`).join('');
   return `<div class="dots" id="dots">${'<i></i>'.repeat(4)}</div><div class="pad">${k}
-    <button class="txt" onclick="${mode === 'unlock' ? 'closeSettings()' : "go('security')"}">Cancel</button><button onclick="pk('0')">0</button>
+    ${mode === 'unlock' ? '<span></span>' : `<button class="txt" onclick="go('security')">Cancel</button>`}<button onclick="pk('0')">0</button>
     <button class="txt" onclick="pk('del')">Delete</button></div>`;
 }
 function dots() { document.querySelectorAll('#dots i').forEach((e, i) => e.classList.toggle('f', i < pinBuf.length)); }
@@ -561,14 +545,6 @@ function lock() {
   $('lockov').innerHTML = `<div class="lock"><h2>Enter PIN</h2><div class="why" id="pinwhy">to open the tablet settings</div>${keypad('unlock')}</div>`;
 }
 
-// ---------- on-screen keyboard ----------
-// squeekboard shrinks the window: keep the focused field in view
-function kbFocus(el) { setTimeout(() => el.scrollIntoView({ block: 'center' }), 350); }
-window.addEventListener('resize', () => {
-  const a = document.activeElement;
-  if (a && a.tagName === 'INPUT') setTimeout(() => a.scrollIntoView({ block: 'center' }), 100);
-});
-
 // ---------- open / close ----------
 async function refresh() {
   try { S = await call('get_state'); } catch (e) { return; }
@@ -577,20 +553,21 @@ async function refresh() {
   render();
 }
 function stopTimers() { timers.forEach(clearInterval); timers = []; }
-function closeSettings() {
-  stopTimers(); closeDlg(); $('lockov').innerHTML = '';
-  if (document.activeElement) document.activeElement.blur();
-  call('close_settings');
-}
-// called by the app each time the settings window is shown
-window.onOpen = async function () {
+// The window stays open behind the Chromium pages: brought to the front (bar button
+// Settings), it refreshes and polls; sent to the back, it stops polling and locks.
+async function shown() {
   stopTimers(); closeDlg();
   await refresh();
   if (!S) return;
   if (cur === 'pin') cur = 'security';
   render(true);
-  if (S.pin) lock(); else $('lockov').innerHTML = '';
   zbPoll().then(zbDetails); loadUpdates();
-  timers = [setInterval(refresh, 1000), setInterval(zbPoll, 5000), setInterval(zbDetails, 10000)];
-};
-window.onOpen();
+  if (document.hasFocus()) timers = [setInterval(refresh, 1000), setInterval(zbPoll, 5000), setInterval(zbDetails, 10000)];
+}
+function hidden() {
+  stopTimers(); closeDlg();
+  if (S && S.pin) lock();
+}
+window.addEventListener('focus', shown);
+window.addEventListener('blur', hidden);
+shown().then(() => { if (S && S.pin) lock(); });

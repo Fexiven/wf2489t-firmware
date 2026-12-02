@@ -1,4 +1,5 @@
-# Kiosk (kiosk.service: labwc + the kiosk app wf2489t-kiosk + on-screen keyboard)
+# Kiosk (kiosk.service): Home Assistant address, opened in Chromium (include the
+# dashboard to start on, e.g. http://homeassistant.local:8123/lovelace/kitchen)
 KIOSK_URL=http://homeassistant.local:8123
 # MQTT broker for the Home Assistant integration (optional), e.g.
 # mqtt://broker.local:1883; keep this file readable by root only (chmod 600)

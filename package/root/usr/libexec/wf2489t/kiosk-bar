@@ -1,0 +1,30 @@
+#!/bin/sh
+# The bar's buttons (waybar, /usr/share/wf2489t/waybar/config.jsonc):
+#   kiosk-bar show ha|spotify|settings  bring that page to the front, mark it in the bar
+#   kiosk-bar icon PAGE NAME            the button: icon NAME (Material Icons), "active" if PAGE is in front
+#   kiosk-bar keyboard                  on-screen keyboard on/off
+#   kiosk-bar id ha|spotify             Wayland app_id of the page's Chromium window
+FRONT=$XDG_RUNTIME_DIR/kiosk-page
+url() { case "$1" in ha) echo "$KIOSK_URL" ;; spotify) echo https://open.spotify.com ;; esac; }
+# Chromium names an --app window chrome-<host>_<path, / as _>-Default (no port)
+id() {
+	url "$1" | sed -E 's|^[a-z]+://||; s|[?#].*||; s|^([^/:]*)(:[0-9]+)?(/.*)?$|\1_\3|; s|_$|_/|; s|/|_|g; s|^|chrome-|; s|$|-Default|'
+}
+case "$1" in
+show)
+	if [ "$2" = settings ]; then wlrctl toplevel focus title:Settings
+	else wlrctl toplevel focus "app_id:$(id "$2")"
+	fi
+	echo "$2" > "$FRONT"
+	pkill -RTMIN+8 -x waybar ;;
+icon)
+	[ "$(cat "$FRONT" 2>/dev/null)" = "$2" ] && c=active || c=
+	printf '{"text":"%s","class":"%s"}\n' "$3" "$c" ;;
+keyboard)
+	osk() { gdbus call --session -d sm.puri.OSK0 -o /sm/puri/OSK0 -m "$@"; }
+	case "$(osk org.freedesktop.DBus.Properties.Get sm.puri.OSK0 Visible)" in
+	*true*) osk sm.puri.OSK0.SetVisible false ;;
+	*) osk sm.puri.OSK0.SetVisible true ;;
+	esac >/dev/null ;;
+id) id "$2" ;;
+esac

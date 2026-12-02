@@ -4,17 +4,15 @@
 // Retained topics (remove them all with `wf2489t-kiosk --mqtt-remove`):
 //   homeassistant/light/<id>/display/config          Display: on/off + brightness (0-100)
 //   homeassistant/switch/<id>/auto_brightness/config Auto brightness
-//   homeassistant/button/<id>/reload/config          Reload
-//   homeassistant/text/<id>/page_url/config          Page URL
 //   homeassistant/light/<id>/led/config              LED ring (JSON schema: on/off, RGB, brightness)
 //   homeassistant/sensor/<id>/ambient_light/config   Ambient light (lx; only with the light sensor)
 //   homeassistant/sensor/<id>/soc_temperature/config Processor temperature (thermal zone package-thermal)
 //   wf2489t/<id>/availability                        online / offline (last will)
-//   wf2489t/<id>/display/power/state, display/brightness/state, auto_brightness/state, page_url/state,
+//   wf2489t/<id>/display/power/state, display/brightness/state, auto_brightness/state,
 //   led_ring/state, ambient_light/state, soc_temperature/state
 // Commands (not retained): wf2489t/<id>/display/power/set (ON/OFF, also sent by
 //   wf2489t-person), display/brightness/set, auto_brightness/set (ON/OFF),
-//   reload/press, page_url/set, led_ring/set (JSON)
+//   led_ring/set (JSON)
 // The LED ring was a template light of the earlier wf2489t-mqtt service
 // (homeassistant/light/<id>/led_ring/config): a retained config there is cleared.
 use crate::display::rd;
@@ -24,7 +22,6 @@ use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::{AppHandle, Manager};
 
 pub fn device_id() -> String {
     let mut mac = rd("/sys/class/net/end0/address");
@@ -56,10 +53,9 @@ fn options(suffix: &str) -> Option<MqttOptions> {
     Some(o)
 }
 
-const ENTITIES: [(&str, &str); 7] =
-    [("light", "display"), ("switch", "auto_brightness"), ("button", "reload"), ("text", "page_url"),
-     ("light", "led"), ("sensor", "ambient_light"), ("sensor", "soc_temperature")];
-const STATES: [&str; 8] = ["display/power/state", "display/brightness/state", "auto_brightness/state", "page_url/state",
+const ENTITIES: [(&str, &str); 5] =
+    [("light", "display"), ("switch", "auto_brightness"), ("light", "led"), ("sensor", "ambient_light"), ("sensor", "soc_temperature")];
+const STATES: [&str; 7] = ["display/power/state", "display/brightness/state", "auto_brightness/state",
     "led_ring/state", "ambient_light/state", "soc_temperature/state", "availability"];
 const OLD_LED: &str = "led_ring/config"; // under homeassistant/light/<id>/
 
@@ -89,9 +85,6 @@ fn discovery(id: &str) -> Vec<(String, String)> {
         "brightness_scale": 100, "supported_color_modes": ["brightness"]}));
     add("switch", "auto_brightness", "Auto brightness", json!({"icon": "mdi:brightness-auto",
         "command_topic": format!("{b}/auto_brightness/set"), "state_topic": format!("{b}/auto_brightness/state")}));
-    add("button", "reload", "Reload", json!({"icon": "mdi:refresh", "command_topic": format!("{b}/reload/press")}));
-    add("text", "page_url", "Page URL", json!({"icon": "mdi:web", "pattern": "https?://.*", "max": 255,
-        "command_topic": format!("{b}/page_url/set"), "state_topic": format!("{b}/page_url/state")}));
     if crate::led::present() {
         add("light", "led", "LED ring", json!({"icon": "mdi:led-strip-variant", "schema": "json",
             "command_topic": format!("{b}/led_ring/set"), "state_topic": format!("{b}/led_ring/state"),
@@ -113,7 +106,7 @@ fn discovery(id: &str) -> Vec<(String, String)> {
 
 fn onoff(b: bool) -> String { if b { "ON".into() } else { "OFF".into() } }
 
-pub fn start(app: AppHandle, k: Arc<Kiosk>) {
+pub fn start(k: Arc<Kiosk>) {
     let Some(mut o) = options("") else { eprintln!("no KIOSK_MQTT_URL: no MQTT"); return };
     k.set_mqtt("connecting");
     let id = device_id();
@@ -125,7 +118,7 @@ pub fn start(app: AppHandle, k: Arc<Kiosk>) {
 
     // publisher: everything after (re)connecting, then changed states every 2 s
     // (light and temperature every 10 s)
-    let (c2, f2, b2, app2, k2) = (client.clone(), fresh.clone(), b.clone(), app.clone(), k.clone());
+    let (c2, f2, b2, k2) = (client.clone(), fresh.clone(), b.clone(), k.clone());
     std::thread::spawn(move || {
         let mut last: Vec<String> = vec![];
         let (mut tick, mut slow) = (0u32, [String::new(), String::new()]);
@@ -140,11 +133,10 @@ pub fn start(app: AppHandle, k: Arc<Kiosk>) {
                 let _ = c2.publish(format!("{b2}/availability"), QoS::AtLeastOnce, true, "online");
                 last.clear();
             }
-            let url = app2.get_webview_window("main").and_then(|w| w.url().ok()).map(|u| u.as_str().chars().take(255).collect()).unwrap_or_default(); // HA text max
             let on = k2.disp.lock().unwrap().on;
             let auto = k2.conf.lock().unwrap().auto_brightness;
             let led = crate::led::state_json(&k2.conf.lock().unwrap().led).to_string();
-            let now = vec![onoff(on), k2.percent().to_string(), onoff(auto), url, led, slow[0].clone(), slow[1].clone()];
+            let now = vec![onoff(on), k2.percent().to_string(), onoff(auto), led, slow[0].clone(), slow[1].clone()];
             for (i, t) in STATES[..now.len()].iter().enumerate() {
                 if !now[i].is_empty() && last.get(i) != Some(&now[i]) {
                     let _ = c2.publish(format!("{b2}/{t}"), QoS::AtLeastOnce, true, now[i].clone());
@@ -161,7 +153,7 @@ pub fn start(app: AppHandle, k: Arc<Kiosk>) {
                 Ok(Event::Incoming(Packet::ConnAck(_))) => {
                     eprintln!("mqtt connected");
                     k.set_mqtt("connected");
-                    for t in ["display/power/set", "display/brightness/set", "auto_brightness/set", "reload/press", "page_url/set", "led_ring/set"] {
+                    for t in ["display/power/set", "display/brightness/set", "auto_brightness/set", "led_ring/set"] {
                         let _ = client.subscribe(format!("{b}/{t}"), QoS::AtLeastOnce);
                     }
                     // the earlier LED ring entity: its retained config arrives here and is cleared
@@ -183,8 +175,6 @@ pub fn start(app: AppHandle, k: Arc<Kiosk>) {
                             k.power(true, false);
                         },
                         "auto_brightness/set" => k.set_auto(msg == "ON"),
-                        "reload/press" => crate::reload_home(&app),
-                        "page_url/set" => crate::navigate(&app, &msg),
                         "led_ring/set" => crate::led::command(&k, &msg),
                         _ => {}
                     }

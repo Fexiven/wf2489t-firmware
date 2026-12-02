@@ -7,8 +7,9 @@ as Debian packages from its own apt repository. The tablet is unbranded
 (bought from an Alibaba seller); its stock Android reports brand "Apolosign",
 manufacturer "Electron".
 
-On the tablet: U-Boot → Debian → `kiosk.service` (labwc + the kiosk app
-`wf2489t-kiosk` + the on-screen keyboard squeekboard), next to the services for
+On the tablet: U-Boot → Debian → `kiosk.service` (labwc with a bar on the left,
+Home Assistant and Spotify in Chromium, the kiosk app `wf2489t-kiosk` for the
+settings, the on-screen keyboard squeekboard), next to the services for
 the person sensor on the NPU (`wf2489t-person`) and the Zigbee router
 (`wf2489t-zigbee`).
 
@@ -107,7 +108,7 @@ overwritten).
 
 | Package | Contents |
 | --- | --- |
-| `wf2489t` | kiosk session (labwc, squeekboard), `wf2489t-person`, udev and sudo rules, network (systemd-networkd, Ethernet preferred), watchdog; depends on everything below |
+| `wf2489t` | kiosk session (labwc, waybar, Chromium, squeekboard), `wf2489t-person`, udev and sudo rules, network (systemd-networkd, Ethernet preferred), watchdog; depends on everything below |
 | `wf2489t-kiosk` | the kiosk app and the Zigbee router `wf2489t-zigbee` |
 | `linux-image-wf2489t` | the current kernel and the Wi-Fi firmware |
 | `brcmfmac4381-firmware` | BCM4381 Wi-Fi firmware from Radxa's rkwifibt (20.27.93), pinned, as `brcm/brcmfmac4381-sdio.*` |
@@ -118,10 +119,19 @@ Each kernel has its version in its name (e.g. `7.4.0-rc1-wf2489t-20261201.1200`)
 an update installs beside the running kernel, the previous one stays as a
 second boot entry, and `apt autoremove` removes older ones.
 
+**Kiosk screen** (`package/root/usr/libexec/wf2489t/kiosk-session`): a bar on
+the left (waybar) with buttons for Home Assistant (`KIOSK_URL`), Spotify and the
+settings, and the on-screen keyboard button. Home Assistant and Spotify are
+borderless, maximized Chromium windows next to it, so the on-screen keyboard
+shrinks them instead of covering the page. Spotify needs Widevine, which Debian
+cannot ship: once per tablet, `apt install widevine-installer` (from
+trixie-backports, which the package adds) and run `widevine-installer`; it
+downloads Google's Widevine and asks to accept its licence. Spotify then plays
+on any Spotify Connect speaker (Premium).
+
 **Kiosk app** (`kiosk/`, Rust with [Tauri 2](https://tauri.app) on WebKitGTK):
-Home Assistant in a maximized window, so the on-screen keyboard shrinks it
-instead of covering the page. A gear button opens the settings page:
-brightness and auto brightness, screen timeout, URL, PIN, LED ring (colour,
+the settings page (it locks again with the PIN whenever another page is in
+front): brightness and auto brightness, screen timeout, PIN, LED ring (colour,
 brightness, dim with the room light, flash when someone comes in), network
 status, Zigbee. The app is a Home Assistant device over MQTT
 (`wf2489t-<MAC>-kiosk`: display, LED ring, light sensor, temperature;
