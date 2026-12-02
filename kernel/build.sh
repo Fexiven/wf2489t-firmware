@@ -2,7 +2,7 @@
 # Mainline kernel for the WF2489T as Debian packages (runs in the build container).
 # arm64 defconfig + kernel/config.fragment, board DTS from dts/, kernel/patches/*
 # and the NPU patches (kernel/patches/npu/, until they are upstream).
-# Output: out/kernel/linux-image-*.deb, linux-headers-*.deb and
+# Output: out/kernel/linux-image-*.deb and
 # linux-image-wf2489t (depends on the kernel and the Wi-Fi firmware, so apt
 # upgrade gets new kernels). Wi-Fi (BCM4381) is mainline brcmfmac, patch 0014.
 # Version: date of the last commit that changed kernel/ or dts/.
@@ -45,11 +45,13 @@ rm -f build/*.deb build/*.buildinfo build/*.changes
 # and the previous kernel stays as a second extlinux entry (apt autoremove
 # keeps the running, the newest and the previous one)
 # not -s: one line per built file, so the CI log shows progress
-make -C $SRC O=$PWD/$OBJ -j$(nproc) LOCALVERSION=-wf2489t-$VERSION KDEB_PKGVERSION=$VERSION bindeb-pkg
+# no linux-headers package (nothing builds modules on the tablet)
+DEB_BUILD_PROFILES=pkg.linux-upstream.nokernelheaders \
+	make -C $SRC O=$PWD/$OBJ -j$(nproc) LOCALVERSION=-wf2489t-$VERSION KDEB_PKGVERSION=$VERSION bindeb-pkg
 KREL=$(cat $OBJ/include/config/kernel.release)
 
 mkdir -p out/kernel && rm -f out/kernel/*.deb
-cp build/linux-image-${KREL}_${VERSION}_arm64.deb build/linux-headers-${KREL}_${VERSION}_arm64.deb out/kernel/
+cp build/linux-image-${KREL}_${VERSION}_arm64.deb out/kernel/
 
 # linux-image-wf2489t: always the current kernel, and the Wi-Fi firmware
 # (brcmfmac4381-firmware, debian/build-repo.sh)

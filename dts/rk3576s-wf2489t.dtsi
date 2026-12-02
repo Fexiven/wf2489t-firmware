@@ -860,7 +860,7 @@
 	rockchip,pins = <1 RK_PB2 1 &pcfg_pull_down>;
 };
 
-/* Wi-Fi: BCM4381 (AMPAK AP6281S) on SDIO, out-of-tree bcmdhd driver */
+/* Wi-Fi: BCM4381 (AMPAK AP6281S) on SDIO, mainline brcmfmac (kernel patch 0014) */
 &sdio {
 	bus-width = <4>;
 	cap-sd-highspeed;
