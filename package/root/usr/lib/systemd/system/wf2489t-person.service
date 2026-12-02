@@ -2,7 +2,6 @@
 Description=Person sensor from the front camera (NPU), for the kiosk app
 
 [Service]
-EnvironmentFile=/etc/default/kiosk
 Environment=PYTHONPATH=/usr/lib/wf2489t/python
 ExecStart=/usr/libexec/wf2489t/person
 DynamicUser=yes

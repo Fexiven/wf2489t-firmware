@@ -6,14 +6,13 @@
 # state unavailable and exits. Images are never stored or sent.
 #
 # Finds: in room (any person >= threshold, two checks in a row, on until
-# KIOSK_PERSON_HOLD s without one), near (a person box at least "near" of the
+# 120 s without one), near (a person box at least "near" of the
 # frame height), the person count and best score, and every 30 s the NPU load
 # (from the rocket driver's fdinfo), NPU clock, NPU temperature and the time per
 # check.
 # Settings: /var/lib/wf2489t-person/settings.json {"enabled", "threshold", "near"},
 # written by the kiosk app's settings page and read again when it changes; a
-# missing file or key = KIOSK_PERSON (yes/no), KIOSK_PERSON_THRESHOLD and
-# KIOSK_PERSON_NEAR from /etc/default/kiosk. Switched off, the service only waits
+# missing file or key = on, threshold 0.5, near 0.40. Switched off, the service only waits
 # for the file to change (camera stopped).
 # State for the kiosk app, which owns the screen (on when a person is seen, off
 # after its timeout), shows it live and publishes it to Home Assistant (MQTT):
@@ -44,11 +43,10 @@ TEFLON = "/usr/lib/teflon-rk3576/libteflon.so"
 MODEL = "/usr/share/wf2489t/efficientdet_lite0_int8.tflite"
 env = os.environ.get
 SETTINGS = "/var/lib/wf2489t-person/settings.json"       # written by the kiosk app
-ENABLED = (env("KIOSK_PERSON") or "yes") != "no"           # defaults while it has no value
-THRESHOLD = float(env("KIOSK_PERSON_THRESHOLD") or 0.5)   # person score
-NEAR = float(env("KIOSK_PERSON_NEAR") or 0.40)             # box height / frame height for "near"
+ENABLED, THRESHOLD, NEAR = True, 0.5, 0.40                 # defaults while the file has no value
+# (THRESHOLD: person score; NEAR: box height / frame height for "near")
 THRESHOLD_RANGE, NEAR_RANGE = (0.3, 0.8), (0.2, 0.7)       # as the app allows
-P_HOLD = float(env("KIOSK_PERSON_HOLD") or 120)            # seconds "in room" after the last person
+P_HOLD = 120                                               # seconds "in room" after the last person
 NEAR_HOLD = 10                                             # seconds "near" after the last near person
 CONFIRM = 2                                                # checks in a row for "on"
 INTERVAL = 1.0                                             # seconds between checks

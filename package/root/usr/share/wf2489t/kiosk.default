@@ -6,19 +6,3 @@ KIOSK_URL=http://homeassistant.local:8123
 KIOSK_MQTT_URL=
 KIOSK_MQTT_USER=
 KIOSK_MQTT_PASSWORD=
-# display brightness from the ambient light sensor (yes or no); the default
-# until it is switched in the kiosk's settings page
-KIOSK_AUTO_BRIGHTNESS=yes
-# person sensor from the front camera (on the NPU; yes or no); person score, box
-# height as a fraction of the image for "near", seconds "in room" after the last
-# person. The kiosk app switches the screen: on when a person is in the room (or
-# only near: KIOSK_PERSON_WAKE=near), off when nobody touched it and nobody was
-# seen for its "Screen off after" time; KIOSK_PERSON_SCREEN_OFF (seconds, 0 =
-# never) is that setting's default. KIOSK_PERSON, _THRESHOLD, _NEAR, _WAKE are
-# defaults too: the settings page (Person sensor) overrides them
-KIOSK_PERSON=yes
-KIOSK_PERSON_THRESHOLD=0.5
-KIOSK_PERSON_NEAR=0.40
-KIOSK_PERSON_HOLD=120
-KIOSK_PERSON_SCREEN_OFF=300
-KIOSK_PERSON_WAKE=person

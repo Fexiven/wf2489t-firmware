@@ -2,8 +2,7 @@
 //
 // Settings: /var/lib/wf2489t-person/settings.json {"enabled", "threshold", "near"},
 // written here (the directory belongs to the kiosk user), read by the person
-// service when the file changes. Missing file or key: KIOSK_PERSON (yes/no),
-// KIOSK_PERSON_THRESHOLD and KIOSK_PERSON_NEAR from /etc/default/kiosk.
+// service when the file changes. Missing file or key: on, threshold 0.5, near 0.4.
 // Live state: /run/wf2489t-person/state, written by the service at every check
 // (gone while the service is not running).
 use serde::{Deserialize, Serialize};
@@ -22,16 +21,12 @@ pub struct Settings {
     pub near: f64,
 }
 
-fn env_f64(key: &str, default: f64) -> f64 {
-    std::env::var(key).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
-}
-
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            enabled: std::env::var("KIOSK_PERSON").map_or(true, |v| v != "no"),
-            threshold: env_f64("KIOSK_PERSON_THRESHOLD", 0.5),
-            near: env_f64("KIOSK_PERSON_NEAR", 0.4),
+            enabled: true,
+            threshold: 0.5,
+            near: 0.4,
         }
     }
 }
