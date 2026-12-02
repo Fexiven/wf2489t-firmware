@@ -37,12 +37,14 @@ export CROSS_COMPILE=aarch64-linux-gnu-
 make -s -C $TFA PLAT=rk3576 BUILD_BASE=$PWD/build/tf-a-obj BUILD_STRING=$(echo $TFA_COMMIT | cut -c1-7) -j$(nproc) bl31
 BL31=$PWD/build/tf-a-obj/rk3576/release/bl31/bl31.elf
 
-# U-Boot; u-boot-rockchip.bin (would need Rockchip's DDR blob) is not used
+# U-Boot (binman warns about Rockchip's missing DDR and TPL blobs: its full images
+# are not used)
 mkdir -p $OBJ
 make -s -C $SRC O=$PWD/$OBJ wf2489t-rk3576_defconfig
-GIT_DIR=/nonexistent make -s -C $SRC O=$PWD/$OBJ -j$(nproc) BL31=$BL31 BINMAN_ALLOW_MISSING=1 2>&1 \
-	| grep -v -E "WARNING: Missing|missing (optional|external)|rockchip-tpl|tee-os|See the documentation|Trusted Execution|Some images are invalid|external TPL|binary and build with ROCKCHIP_TPL|for the external TPL binary|^\s*$" || true
-[ -f $OBJ/u-boot-nodtb.bin ] || { echo "U-Boot build failed"; exit 1; }
+GIT_DIR=/nonexistent make -s -C $SRC O=$PWD/$OBJ -j$(nproc) BL31=$BL31 BINMAN_ALLOW_MISSING=1
+# those full images start at sector 64: written to the eMMC they would overwrite
+# the stock loader and the vendor storage (sector 7168); never keep them around
+rm -f $OBJ/u-boot-rockchip*.bin $OBJ/idbloader*.img
 
 # FIT, 512-byte aligned (the stock SPL reports "Bad hash" on unaligned images)
 rm -rf $FIT && mkdir -p $FIT
