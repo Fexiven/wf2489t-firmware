@@ -15,6 +15,10 @@ if grep -qs '^Theme=fade-in' /etc/plymouth/plymouthd.conf; then
 elif [ -z "$2" ]; then
 	update-initramfs -u -k all
 fi
+# Wi-Fi region database: our kernel trusts the upstream signing key, not
+# Debian's (which only Debian's kernel has), so use wireless-regdb's
+# upstream-signed copy; with Debian's the kernel stays at region 00
+update-alternatives --set regulatory.db /lib/firmware/regulatory.db-upstream >/dev/null
 # kernel command line from /usr/share/u-boot-menu/conf.d/wf2489t.conf
 u-boot-update
 # Wi-Fi is mainline brcmfmac now: drop the local workaround that kept the

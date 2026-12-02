@@ -876,7 +876,18 @@
 	vmmc-supply = <&wifi_pwr>;
 	pinctrl-names = "default";
 	pinctrl-0 = <&sdmmc1m0_bus4 &sdmmc1m0_clk &sdmmc1m0_cmd>;
+	#address-cells = <1>;
+	#size-cells = <0>;
 	status = "okay";
+
+	/* brcmfmac passes the regulatory country (wpa_supplicant country=) to the
+	 * firmware as the ISO code, revision 0; without a map it keeps its own
+	 * worldwide setting */
+	wifi@1 {
+		compatible = "brcm,bcm4329-fmac";
+		reg = <1>;
+		brcm,ccode-map-trivial;
+	};
 };
 
 &tsadc {
