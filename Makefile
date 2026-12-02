@@ -1,7 +1,7 @@
 # WF2489T firmware: mainline U-Boot, mainline kernel (Debian packages), Debian image.
 #
 #   make uboot    out/uboot-copy1.img  (FIT for copy 1 of the "uboot" partition)
-#   make kernel   out/kernel/*.deb     (kernel, Wi-Fi driver, linux-image-wf2489t)
+#   make kernel   out/kernel/*.deb     (kernel, linux-image-wf2489t)
 #   make kiosk    out/kiosk/wf2489t-kiosk_VERSION_arm64.deb (the kiosk app)
 #   make repo     out/repo             (apt repository: wf2489t package, kiosk app,
 #                                       kernel, Mesa Teflon, firmware; signed if

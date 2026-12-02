@@ -36,6 +36,11 @@ for f in fw_syn4381a0_sdio.bin:d98c91ecd0fcc2f89163df68244245be43bb6eaf4e035b8a4
 	echo "$sum  build/dl/rkwifibt-$n" | sha256sum -c --quiet
 	cp build/dl/rkwifibt-$n $F/usr/lib/firmware/brcm/brcmfmac4381-sdio.$ext
 done
+# rkwifibt's licence (BSD-3-Clause: binary redistribution keeps the notice)
+L=build/dl/rkwifibt-LICENSE
+[ -f $L ] || curl -sSfL -o $L https://raw.githubusercontent.com/radxa/rkwifibt/$RKW/LICENSE
+echo "ec1dabfa95bf2e8f0de4311a9ceacfd841c45a772bf7eab3aa4c121284616df2  $L" | sha256sum -c --quiet
+install -D -m 644 $L $F/usr/share/doc/brcmfmac4381-firmware/copyright
 cat > $F/DEBIAN/control <<CONTROL
 Package: brcmfmac4381-firmware
 Version: 0~git20260414.${RKW%${RKW#???????}}

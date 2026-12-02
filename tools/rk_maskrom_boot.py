@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Boot a Rockchip SoC in maskrom mode from RAM: upload DDR init (0x471) then SPL+payload (0x472).
 
-usage: rk_maskrom_boot.py <u-boot-rockchip-usb471.bin> <u-boot-rockchip-usb472.bin> [--rc4]
+usage: rk_maskrom_boot.py <DDR init .bin> <loader .bin> [--rc4]
+e.g. Rockchip's rkbin rk3576_ddr_*.bin and rk3576_usbplug_*.bin (then rkdeveloptool works).
 Nothing is written to flash. Protocol as in rkdeveloptool/xrock: vendor control OUT
 (bmRequestType 0x40, bRequest 0x0C, wIndex 0x471/0x472) in 4096-byte chunks, CRC16-CCITT
 (init 0xFFFF) appended big-endian. RK35xx boot ROMs take the data without RC4 by default.
