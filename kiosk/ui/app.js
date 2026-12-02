@@ -34,7 +34,7 @@ let S = null;          // get_state
 let Z = null;          // zigbee_status
 let ZI = null, ZN = null, zbErr = '';  // zigbee info, neighbors (only on the Zigbee pages)
 let UP = null;         // updates
-let cur = 'display', arg = null, topCat = 'display';
+let cur = 'display', topCat = 'display';
 let dragging = false, touchUntil = 0, zbBusy = '', lastHtml = '';
 let timers = [];
 
@@ -338,16 +338,16 @@ const PAGES = {
 };
 
 // ---------- drawing ----------
-function catOf(page, a) { let c = page; while (!CATS.some(k => k.id === c)) c = PAGES[c](a).back; return c; }
-function go(page, a = null) {
+function catOf(page) { let c = page; while (!CATS.some(k => k.id === c)) c = PAGES[c]().back; return c; }
+function go(page) {
   if (!S) return;
-  cur = page; arg = a; topCat = catOf(page, a); lastHtml = '';
+  cur = page; topCat = catOf(page); lastHtml = '';
   $('scroll').scrollTop = 0;
   render(true);
   if (['zigbee', 'neigh', 'radio'].includes(page)) zbDetails();
   if (page === 'system' || page === 'updates') loadUpdates();
 }
-function goBack() { const p = PAGES[cur](arg); if (p.back) go(p.back); }
+function goBack() { const p = PAGES[cur](); if (p.back) go(p.back); }
 const canRender = () => !dragging && Date.now() > touchUntil && cur !== 'pin';
 function render(force) {
   if (!S) return;
@@ -355,12 +355,12 @@ function render(force) {
     <span class="tile" style="background:${c.hue}26;color:${c.hue}">${ic(c.icon)}</span>
     <span class="t"><div class="n">${c.name}</div><div class="s">${c.sum()}</div></span></button>`).join('');
   if (!force && !canRender()) return;
-  const p = PAGES[cur](arg);
+  const p = PAGES[cur]();
   if (!force && p.html === lastHtml) return;
   lastHtml = p.html;
   $('ptitle').textContent = p.title;
   $('crumb').hidden = !p.back;
-  if (p.back) $('crumb').querySelector('span').textContent = PAGES[p.back](arg).title;
+  if (p.back) $('crumb').querySelector('span').textContent = PAGES[p.back]().title;
   $('content').innerHTML = p.html;
 }
 // no redraw while a finger is down (a redraw under the finger would lose the tap)

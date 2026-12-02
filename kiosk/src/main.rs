@@ -40,7 +40,7 @@ fn webkit_hooks(app: &AppHandle) {
 #[tauri::command]
 async fn get_state(k: State<'_, Arc<Kiosk>>) -> Result<Value, String> {
     let c = k.conf.lock().unwrap().clone();
-    let (on, lux) = { let d = k.disp.lock().unwrap(); (d.on, d.lux) };
+    let lux = k.disp.lock().unwrap().lux;
     let temp = std::fs::read_dir("/sys/class/thermal").into_iter().flatten().flatten()
         .filter_map(|e| display::rd(&format!("{}/temp", e.path().display())).parse::<f64>().ok())
         .fold(0.0, f64::max) / 1000.0;
@@ -48,10 +48,10 @@ async fn get_state(k: State<'_, Arc<Kiosk>>) -> Result<Value, String> {
     let (tx_normal, tx_max) = zigbee_ui::TX_POWER;
     Ok(json!({
         "tx_normal": tx_normal, "tx_max": tx_max,
-        "brightness": k.percent(), "auto": c.auto_brightness, "lux": lux, "on": on,
+        "brightness": k.percent(), "auto": c.auto_brightness, "lux": lux,
         "timeout": c.screen_off_min, "touch": k.touch_found(),
         "url": std::env::var("KIOSK_URL").unwrap_or_default(), "pin": !c.pin.is_empty(),
-        "net": net::interfaces(), "wifi": net::wifi_status(),
+        "net": net::interfaces(),
         "host": display::rd("/etc/hostname"), "temp": temp, "uptime_h": up / 3600.0,
         "version": VERSION, "mqtt_id": mqtt::device_id(),
         "mqtt": std::env::var("KIOSK_MQTT_URL").unwrap_or_default(), "mqtt_state": k.mqtt.lock().unwrap().clone(),
@@ -70,12 +70,6 @@ fn person_json(c: &conf::Conf) -> Value {
     let s = person::Settings::load();
     json!({"enabled": s.enabled, "threshold": s.threshold, "near": s.near, "wake": c.person_wake,
         "threshold_range": person::THRESHOLD, "near_range": person::NEAR, "live": person::state()})
-}
-
-#[tauri::command]
-async fn get_person(k: State<'_, Arc<Kiosk>>) -> Result<Value, String> {
-    let c = k.conf.lock().unwrap().clone();
-    Ok(person_json(&c))
 }
 
 /// Change one or more person sensor settings; the service picks them up within a second.
@@ -231,7 +225,7 @@ fn main() {
         .manage(k)
         .invoke_handler(tauri::generate_handler![get_state, set_brightness,
             set_auto, set_timeout, set_pin, check_pin, zigbee_status, zigbee_mode, zigbee_cmd, zigbee_tx,
-            screen_off, restart_app, reboot, updates, get_person, set_person, set_led])
+            screen_off, restart_app, reboot, updates, set_person, set_led])
         .setup(move |app| {
             // maximized, not fullscreen: the on-screen keyboard then shrinks the window
             WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))

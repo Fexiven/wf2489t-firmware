@@ -39,16 +39,3 @@ pub fn gateway() -> String {
     run("ip", &["-4", "route", "show", "default"]).unwrap_or_default().split_whitespace()
         .skip_while(|w| *w != "via").nth(1).unwrap_or("").to_string()
 }
-
-/// Wi-Fi as status only: the networks come from the install (tools/install-root.sh
-/// WIFI=FILE, wpa_supplicant@wlan0 + systemd-networkd, its country= sets the Wi-Fi
-/// region); the app never scans, connects or reconfigures wlan0.
-pub fn wifi_status() -> String {
-    match interfaces().into_iter().find(|i| i["wifi"] == true) {
-        None => "no Wi-Fi adapter".into(),
-        Some(i) => match i["ssid"].as_str() {
-            Some(ssid) => format!("{}: connected to {ssid}", i["name"].as_str().unwrap_or("")),
-            None => format!("{}: not connected", i["name"].as_str().unwrap_or("")),
-        },
-    }
-}
