@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# Person sensor from the front camera (GC5035). EfficientDet-Lite0 (COCO, int8) on the NPU
+# Person sensor from the front camera (GC5035). EfficientDet-Lite2 (COCO, int8) on the NPU
 # through Mesa's Teflon delegate (mesa-teflon-rk3576) checks a frame every
 # second, every 0.5 s for 10 s after a person was seen. Nothing runs on the CPU:
 # without the NPU, delegate or model the service logs one line, marks the
@@ -40,7 +40,7 @@ TARGET = 0.3                        # auto exposure: mean brightness of the full
 GAINS = ((0, 1.0), (2, 1.13), (3, 1.32), (4, 1.43), (5, 1.63), (6, 2.03), (7, 2.35), (12, 2.75),
          (13, 3.30), (14, 3.93), (15, 5.05), (16, 5.95), (17, 7.14), (18, 7.91), (19, 9.72), (20, 11.7))
 TEFLON = "/usr/lib/teflon-rk3576/libteflon.so"
-MODEL = "/usr/share/wf2489t/efficientdet_lite0_int8.tflite"
+MODEL = "/usr/share/wf2489t/efficientdet_lite2_int8.tflite"
 env = os.environ.get
 SETTINGS = "/var/lib/wf2489t-person/settings.json"       # written by the kiosk app
 ENABLED, THRESHOLD, NEAR = True, 0.5, 0.40                 # defaults while the file has no value

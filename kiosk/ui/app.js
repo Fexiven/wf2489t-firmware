@@ -283,7 +283,7 @@ const PAGES = {
           ${l.room ? chip('ok', 'Person') : chip('', 'Nobody')}</div>
         <div class="facts"><div><b>Person</b><span>${yes(l.room)}</span></div><div><b>Near</b><span>${yes(l.near)}</span></div>
           <div><b>Confidence</b><span>${pct(l.score)}</span></div><div><b>Box size</b><span>${pct(l.box)}</span></div></div>`);
-    html += group('About', row('Model', 'Finds people in the camera picture', val('EfficientDet-Lite0 (int8)')) +
+    html += group('About', row('Model', 'Finds people in the camera picture', val('EfficientDet-Lite2 (int8)')) +
       row('Runs on', 'The detector runs on the neural processor (NPU), not on the main processor', val(run ? (l.npu ? 'NPU' : 'NPU not in use') : '–')) +
       row('Checks per second', 'Twice as often for 10 s after someone was seen', val(run ? l.rate.toFixed(1) : '–')));
     return { title: 'Person sensor', html };

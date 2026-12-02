@@ -90,7 +90,7 @@ LED ring during boot: green = booting, blue = USB mode, red = nothing bootable.
   and the MQTT device. `wf2489t-kiosk --mqtt-remove` deletes its entities.
 - **Zigbee router** (`kiosk/zigbee/`, see its README): joins an existing
   network (e.g. Zigbee2MQTT). Off by default; switched on in the settings.
-- **Person sensor** (`wf2489t-person`): EfficientDet-Lite0 on the NPU through
+- **Person sensor** (`wf2489t-person`): EfficientDet-Lite2 on the NPU through
   Mesa Teflon, about once per second; never on the CPU, images are never stored.
 - **eMMC:** Linux runs HS400ES. It needs the RK3576 delay-line values from
   Rockchip's kernel (patch 0001), an mmc core fix (0002) and a pull-down on the
@@ -103,7 +103,7 @@ LED ring during boot: green = booting, blue = USB mode, red = nothing bootable.
 | `wf2489t-kiosk` | the kiosk app and the Zigbee router |
 | `linux-image-wf2489t` | the current kernel and the Wi-Fi firmware (`brcmfmac4381-firmware`) |
 | `mesa-teflon-rk3576` | TensorFlow Lite delegate for the NPU |
-| `wf2489t-person-runtime` | LiteRT interpreter and the EfficientDet-Lite0 model |
+| `wf2489t-person-runtime` | LiteRT interpreter and the EfficientDet-Lite2 model |
 
 ## Build
 
