@@ -4,6 +4,8 @@ set -eu
 echo wf2489t > /etc/hostname
 echo "127.0.1.1	wf2489t" >> /etc/hosts
 echo root:admin | chpasswd
+# the release itself, with its key named (apt 3 asks for Signed-By)
+echo "deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie main non-free-firmware" > /etc/apt/sources.list
 # everything for the tablet (kernel, kiosk, board support) from the local copy
 # of the apt repository; the package adds the published repository for updates
 echo "deb [trusted=yes] file:/var/tmp/repo ./" > /etc/apt/sources.list.d/local.list

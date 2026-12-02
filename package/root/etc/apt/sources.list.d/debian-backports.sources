@@ -6,3 +6,4 @@ Types: deb
 URIs: https://deb.debian.org/debian
 Suites: trixie-backports
 Components: contrib
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
