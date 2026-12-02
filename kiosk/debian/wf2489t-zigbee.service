@@ -9,6 +9,10 @@ After=dev-ttyS6.device
 
 [Service]
 ExecStart=/usr/bin/wf2489t-zigbee
+# the kiosk user (no root): the radio through group dialout; the control socket
+# then belongs to the same user as the kiosk app
+User=kiosk
+SupplementaryGroups=dialout
 Restart=on-failure
 RestartSec=10
 # 3 = no radio answers (unit without the Zigbee module): no restart loop

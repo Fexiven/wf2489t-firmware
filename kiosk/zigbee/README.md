@@ -10,7 +10,7 @@ only `std`, `libc`, `serde_json`; builds with Debian trixie's rustc 1.85.
 - `router.rs`: the service: status file, control socket, ZCL Basic/Identify answers.
 
 Its own binary `/usr/bin/wf2489t-zigbee` (crate `kiosk/zigbee/`, a member of the kiosk
-workspace, package `wf2489t-kiosk`), so the root service loads no WebKit/GTK. `main.rs` only
+workspace, package `wf2489t-kiosk`), so the service loads no WebKit/GTK. `main.rs` only
 calls `router::main(&args)` and exits with its return value.
 
 ## Behaviour
@@ -27,15 +27,13 @@ calls `router::main(&args)` and exits with its return value.
 - No radio (no RSTACK at the first open, e.g. a unit without the Zigbee module): state
   `no_radio`, exit code 3, and the unit does not restart it (`RestartPreventExitStatus=3`).
 - SIGTERM/SIGINT (systemctl stop): writes state `off`, removes the socket, exit 0.
-- `wf2489t-zigbee --join`: sends `join` to the running service; if the service is not running
-  it opens the radio itself, joins, answers the interview for 30 s, and exits.
 
 ## Files
 
 | path | what |
 |---|---|
 | `/run/wf2489t-zigbee/status.json` | status, world-readable, atomic write (tmp + rename) on every change and every 30 s |
-| `/run/wf2489t-zigbee/control` | control socket, root:kiosk 0660 |
+| `/run/wf2489t-zigbee/control` | control socket, kiosk 0660 |
 | `/var/lib/wf2489t-zigbee/config.json` | `{"tx_power": 8}` |
 
 status.json:

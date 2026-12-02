@@ -581,19 +581,9 @@ fn hex(b: &[u8]) -> String {
 // ---------------------------------------------------------------------------------
 // control socket
 
-fn kiosk_gid() -> Option<libc::gid_t> {
-    let name = std::ffi::CString::new("kiosk").unwrap();
-    let g = unsafe { libc::getgrnam(name.as_ptr()) };
-    (!g.is_null()).then(|| unsafe { (*g).gr_gid })
-}
-
 fn serve_socket(path: String, tx: Sender<Event>) -> Result<(), String> {
     let _ = std::fs::remove_file(&path);
     let l = UnixListener::bind(&path).map_err(|e| format!("bind {path}: {e}"))?;
-    if let Some(gid) = kiosk_gid() {
-        let c = std::ffi::CString::new(path.clone()).unwrap();
-        unsafe { libc::chown(c.as_ptr(), 0, gid) };
-    }
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o660)).map_err(|e| e.to_string())?;
     std::thread::Builder::new().name("control".into()).spawn(move || {
         // one client at a time: commands never overlap
@@ -627,31 +617,13 @@ fn handle_client(s: UnixStream, tx: &Sender<Event>) -> std::io::Result<()> {
 
 // ---------------------------------------------------------------------------------
 
-fn client_join(sock: &str) -> Option<i32> {
-    let mut s = UnixStream::connect(sock).ok()?;
-    s.set_read_timeout(Some(Duration::from_secs(150))).ok();
-    writeln!(s, "{}", json!({"cmd": "join"})).ok()?;
-    let mut line = String::new();
-    BufReader::new(s).read_line(&mut line).ok()?;
-    print!("{line}");
-    let ok = serde_json::from_str::<Value>(&line).ok().and_then(|v| v["ok"].as_bool()).unwrap_or(false);
-    Some(if ok { 0 } else { 1 })
-}
-
 /// exit code when the radio does not answer at the first open (no radio fitted)
 pub const EXIT_NO_RADIO: i32 = 3;
 
-pub fn main(args: &[String]) -> i32 {
-    let join_once = args.iter().any(|a| a == "--join");
+pub fn main() -> i32 {
     let run = dir("RUNTIME_DIRECTORY", RUN_DIR);
     let state = dir("STATE_DIRECTORY", STATE_DIR);
     let sock = format!("{run}/control");
-    if join_once {
-        if let Some(code) = client_join(&sock) {
-            return code;
-        }
-        log("router service not running, joining standalone");
-    }
     unsafe {
         let h = on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
         libc::signal(libc::SIGTERM, h);
@@ -663,7 +635,7 @@ pub fn main(args: &[String]) -> i32 {
     let mut status = empty_status();
     write_status(&status_file, &mut status);
     let (tx, rx) = channel();
-    let code = match start(&status_file, &format!("{state}/config.json"), tx.clone(), rx, &sock, join_once) {
+    let code = match start(&status_file, &format!("{state}/config.json"), tx.clone(), rx, &sock) {
         Ok(()) => 0,
         Err(e) => {
             log(&format!("error: {e}"));
@@ -688,8 +660,8 @@ pub fn main(args: &[String]) -> i32 {
     code
 }
 
-fn start(status_file: &str, config_file: &str, tx: Sender<Event>, rx: Receiver<Event>, sock: &str,
-         join_once: bool) -> Result<(), String> {
+fn start(status_file: &str, config_file: &str, tx: Sender<Event>, rx: Receiver<Event>, sock: &str)
+    -> Result<(), String> {
     let (ez, reset, stype, sver) = Ezsp::open(PORT, tx.clone())?;
     log(&format!("NCP up (reset code 0x{reset:02x}), EZSP v{PROTOCOL}, stack type {stype}, stack 0x{sver:04x}"));
     let mut r = Router { ez, ev: rx, status: empty_status(), status_file: status_file.to_string(),
@@ -711,16 +683,6 @@ fn start(status_file: &str, config_file: &str, tx: Sender<Event>, rx: Receiver<E
     });
     log(&format!("EmberZNet {}", r.info["emberznet"].as_str().unwrap_or("?")));
     r.setup()?;
-    if join_once {
-        let res = r.control(&json!({"cmd": "join"}));
-        log(&format!("{res}"));
-        if res["ok"] != json!(true) {
-            return Err(res["error"].as_str().unwrap_or("join failed").to_string());
-        }
-        // stay a little so the coordinator's interview gets answers
-        let _ = r.wait_for(Duration::from_secs(30), |_, _| None::<()>);
-        return Ok(());
-    }
     serve_socket(sock.to_string(), tx)?;
     log(&format!("running, state {}", r.state()));
     let mut beat = Instant::now();

@@ -37,7 +37,7 @@ pub fn set_mode(router: bool) -> Result<(), String> {
 // Request format: kiosk/zigbee/README.md.
 const CONTROL: &str = "/run/wf2489t-zigbee/control";
 // set_tx_power only through set_tx() below, with one of the two levels
-const COMMANDS: [&str; 5] = ["status", "join", "leave", "neighbors", "info"];
+const COMMANDS: [&str; 4] = ["join", "leave", "neighbors", "info"];
 
 /// Zigbee transmit power in dBm: (normal, maximum allowed). +10 dBm is the EU limit
 /// (ETSI EN 300 328: 10 dBm/MHz, about +10 dBm in a 2 MHz 802.15.4 channel) and also
@@ -57,8 +57,9 @@ pub fn control(cmd: &str, args: Value) -> Result<Value, String> {
 
 fn send(cmd: &str, args: Value) -> Result<Value, String> {
     use std::io::{BufRead, BufReader, Write};
-    let mut req = json!({"cmd": cmd});
-    if let Some(a) = args.as_object() { req.as_object_mut().unwrap().extend(a.clone()) }
+    let mut req = args.as_object().cloned().unwrap_or_default();
+    req.insert("cmd".into(), json!(cmd)); // after the arguments: they cannot replace it
+    let req = Value::Object(req);
     let mut s = std::os::unix::net::UnixStream::connect(CONTROL)
         .map_err(|e| format!("router not reachable ({CONTROL}: {e})"))?;
     // join and leave take a while (README.md: up to ~95 s and ~30 s)
