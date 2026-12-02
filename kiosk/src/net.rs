@@ -1,5 +1,4 @@
-// Network status (read-only) from /sys, `ip` and `iw dev X link`; the regulatory domain
-// of the Country setting with `iw reg`.
+// Network status (read-only) from /sys, `ip` and `iw dev X link`.
 use crate::display::rd;
 use serde_json::{json, Value};
 use std::process::Command;
@@ -41,13 +40,9 @@ pub fn gateway() -> String {
         .skip_while(|w| *w != "via").nth(1).unwrap_or("").to_string()
 }
 
-fn wifi_dev() -> Option<String> {
-    interfaces().into_iter().find(|i| i["wifi"] == true).and_then(|i| i["name"].as_str().map(String::from))
-}
-
 /// Wi-Fi as status only: the networks come from the install (tools/install-root.sh
-/// WIFI=FILE, wpa_supplicant@wlan0 + systemd-networkd); the app never scans, connects
-/// or reconfigures wlan0 (bcmdhd on the BCM4381 can hang the network stack then).
+/// WIFI=FILE, wpa_supplicant@wlan0 + systemd-networkd, its country= sets the Wi-Fi
+/// region); the app never scans, connects or reconfigures wlan0.
 pub fn wifi_status() -> String {
     match interfaces().into_iter().find(|i| i["wifi"] == true) {
         None => "no Wi-Fi adapter".into(),
@@ -56,26 +51,4 @@ pub fn wifi_status() -> String {
             None => format!("{}: not connected", i["name"].as_str().unwrap_or("")),
         },
     }
-}
-
-/// Wi-Fi regulatory domain for the Country setting: `sudo -n iw reg set CC` (the sudo
-/// rule allows exactly the 6 codes). Called once at app start, and only when there is a
-/// Wi-Fi adapter: never at runtime (a country change applies at the next app start),
-/// because a regulatory change makes the driver reconfigure wlan0, and bcmdhd (BCM4381)
-/// can then hang the network stack (RTNL).
-pub fn set_reg(country: &str) {
-    if wifi_dev().is_none() { return }
-    match Command::new("sudo").args(["-n", "/usr/sbin/iw", "reg", "set", country]).output() {
-        Ok(o) if o.status.success() => eprintln!("Wi-Fi regulatory domain {country}"),
-        Ok(o) => eprintln!("iw reg set {country}: {}", String::from_utf8_lossy(&o.stderr).trim()),
-        Err(e) => eprintln!("iw reg set {country}: {e}"),
-    }
-}
-
-/// Wi-Fi regulatory domain in use (`iw reg get`, "country DE: DFS-ETSI"). The last
-/// "country" line wins: a self-managed driver (bcmdhd) lists its own after the global one.
-pub fn reg_country() -> String {
-    run("iw", &["reg", "get"]).unwrap_or_default().lines()
-        .filter_map(|l| l.strip_prefix("country ")).last().map(|r| r.split(':').next().unwrap_or("").to_string())
-        .unwrap_or_default()
 }

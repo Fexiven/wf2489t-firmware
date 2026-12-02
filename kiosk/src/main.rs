@@ -45,9 +45,9 @@ async fn get_state(k: State<'_, Arc<Kiosk>>) -> Result<Value, String> {
         .filter_map(|e| display::rd(&format!("{}/temp", e.path().display())).parse::<f64>().ok())
         .fold(0.0, f64::max) / 1000.0;
     let up: f64 = display::rd("/proc/uptime").split(' ').next().and_then(|s| s.parse().ok()).unwrap_or(0.0);
-    let (tx_normal, tx_max) = zigbee_ui::tx_levels(&c.country);
+    let (tx_normal, tx_max) = zigbee_ui::TX_POWER;
     Ok(json!({
-        "country": c.country.clone(), "tx_normal": tx_normal, "tx_max": tx_max, "wifi_reg": net::reg_country(),
+        "tx_normal": tx_normal, "tx_max": tx_max,
         "brightness": k.percent(), "auto": c.auto_brightness, "lux": lux, "on": on,
         "timeout": c.screen_off_min, "touch": k.touch_found(),
         "url": std::env::var("KIOSK_URL").unwrap_or_default(), "pin": !c.pin.is_empty(),
@@ -174,23 +174,7 @@ async fn zigbee_mode(router: bool) -> Result<(), String> { zigbee_ui::set_mode(r
 async fn zigbee_cmd(cmd: String, args: Value) -> Result<Value, String> { zigbee_ui::control(&cmd, args) }
 
 #[tauri::command]
-async fn zigbee_tx(k: State<'_, Arc<Kiosk>>, max: bool) -> Result<Value, String> {
-    let country = k.conf.lock().unwrap().country.clone();
-    zigbee_ui::set_tx(&country, max)
-}
-
-/// Country: the Zigbee transmit power limits (now) and the Wi-Fi regulatory domain (next start).
-#[tauri::command]
-async fn set_country(k: State<'_, Arc<Kiosk>>, code: String) -> Result<(), String> {
-    if !zigbee_ui::COUNTRIES.contains(&code.as_str()) { return Err(format!("unknown country {code}")) }
-    { let mut c = k.conf.lock().unwrap(); c.country = code.clone(); c.save(); }
-    // the Wi-Fi regulatory domain follows at the next app start (net::set_reg): not
-    // at runtime, it would reconfigure wlan0
-    // the router's power above the new maximum: lower it (best effort, router may be off)
-    let tx = zigbee_ui::status()["status"]["tx_power"].as_i64();
-    if tx.is_some_and(|t| t > zigbee_ui::tx_levels(&code).1) { let _ = zigbee_ui::set_tx(&code, true); }
-    Ok(())
-}
+async fn zigbee_tx(max: bool) -> Result<Value, String> { zigbee_ui::set_tx(max) }
 
 /// Backlight off now (as after the timeout); a touch turns it on again.
 #[tauri::command]
@@ -246,13 +230,9 @@ fn main() {
     tauri::Builder::default()
         .manage(k)
         .invoke_handler(tauri::generate_handler![get_state, set_brightness,
-            set_auto, set_timeout, set_pin, check_pin, zigbee_status, zigbee_mode, zigbee_cmd, zigbee_tx, set_country,
+            set_auto, set_timeout, set_pin, check_pin, zigbee_status, zigbee_mode, zigbee_cmd, zigbee_tx,
             screen_off, restart_app, reboot, updates, get_person, set_person, set_led])
         .setup(move |app| {
-            // the Country setting's Wi-Fi regulatory domain, at every start (only here,
-            // and only with a Wi-Fi adapter: see net::set_reg)
-            let country = k2.conf.lock().unwrap().country.clone();
-            std::thread::spawn(move || net::set_reg(&country));
             // maximized, not fullscreen: the on-screen keyboard then shrinks the window
             WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
                 .title("Settings").decorations(false).maximized(true).theme(Some(Theme::Dark)).build()?;

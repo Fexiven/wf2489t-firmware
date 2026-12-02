@@ -36,26 +36,17 @@ pub fn set_mode(router: bool) -> Result<(), String> {
 // Control socket of the router: one JSON object per line, one reply line.
 // Request format: kiosk/zigbee/README.md.
 const CONTROL: &str = "/run/wf2489t-zigbee/control";
-// set_tx_power only through set_tx() below, with a level from the country table
+// set_tx_power only through set_tx() below, with one of the two levels
 const COMMANDS: [&str; 5] = ["status", "join", "leave", "neighbors", "info"];
 
-pub const COUNTRIES: [&str; 6] = ["DE", "AT", "CH", "GB", "US", "00"];
+/// Zigbee transmit power in dBm: (normal, maximum allowed). +10 dBm is the EU limit
+/// (ETSI EN 300 328: 10 dBm/MHz, about +10 dBm in a 2 MHz 802.15.4 channel) and also
+/// the most an EFR32MG21A010 can send (the radio's chip variant is unknown).
+pub const TX_POWER: (i64, i64) = (8, 10);
 
-/// Zigbee transmit power per region in dBm: (normal, maximum allowed).
-/// EU (CE, ETSI EN 300 328: 10 dBm/MHz PSD, about +10 dBm in a 2 MHz 802.15.4 channel):
-/// AT, CH, DE, GB (UKCA follows EN 300 328) and "00" (other: EU-safe).
-/// US (FCC 15.247 allows much more) also +10 for now: the radio's chip variant is unknown,
-/// an EFR32MG21A010 tops out at +10 dBm (an A020 could do +20).
-const TX_POWER: [(&str, i64, i64); 2] = [("EU", 8, 10), ("US", 8, 10)];
-
-pub fn tx_levels(country: &str) -> (i64, i64) {
-    let region = if country == "US" { "US" } else { "EU" };
-    TX_POWER.iter().find(|r| r.0 == region).map(|r| (r.1, r.2)).unwrap()
-}
-
-/// Transmit power Normal or Maximum allowed for this country (an integer for the router).
-pub fn set_tx(country: &str, max: bool) -> Result<Value, String> {
-    let (normal, maximum) = tx_levels(country);
+/// Transmit power Normal or Maximum allowed.
+pub fn set_tx(max: bool) -> Result<Value, String> {
+    let (normal, maximum) = TX_POWER;
     send("set_tx_power", json!({"dbm": if max { maximum } else { normal }}))
 }
 

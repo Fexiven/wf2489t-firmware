@@ -15,7 +15,6 @@ const P = {
   net: '<path d="M2.5 9a14 14 0 0 1 19 0"/><path d="M5.8 12.4a9.3 9.3 0 0 1 12.4 0"/><path d="M9 15.8a4.6 4.6 0 0 1 6 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/>',
   zigbee: '<circle cx="6" cy="7" r="2.3"/><circle cx="18" cy="7" r="2.3"/><circle cx="12" cy="17.5" r="2.3"/><path d="M8.3 7h7.4M7.1 9l3.8 6.5M16.9 9l-3.8 6.5"/>',
   lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
-  region: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/>',
   system: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/>',
   chev: '<path d="M9 5l7 7-7 7"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -39,8 +38,6 @@ let cur = 'display', arg = null, topCat = 'display';
 let dragging = false, touchUntil = 0, zbBusy = '', lastHtml = '';
 let timers = [];
 
-const COUNTRIES = [['DE', 'Germany'], ['AT', 'Austria'], ['CH', 'Switzerland'], ['GB', 'United Kingdom'], ['US', 'United States'], ['00', 'Other country']];
-const countryName = c => (COUNTRIES.find(x => x[0] === c) || [c, c])[1];
 // person sensor sensitivity: the person score threshold of each level (Advanced sets any value)
 const SENS = [['low', 'Low', 0.65], ['medium', 'Medium', 0.5], ['high', 'High', 0.4]];
 const sensOf = t => (SENS.find(x => Math.abs(x[2] - t) < 0.005) || [null])[0];
@@ -135,7 +132,6 @@ const CATS = [
     return dot('ok') + (l.room ? (l.near ? 'Someone near' : 'Someone in the room') : 'Nobody seen');
   } },
   { id: 'security', name: 'Security', icon: 'lock', hue: '#ef5350', sum: () => S.pin ? 'PIN on' : 'No PIN' },
-  { id: 'region', name: 'Region', icon: 'region', hue: '#5c6bc0', sum: () => countryName(S.country) },
   { id: 'system', name: 'System', icon: 'system', hue: '#78909c',
     sum: () => `${S.temp.toFixed(0)} °C` + (UP ? UP.count ? ` · ${UP.count} update${UP.count > 1 ? 's' : ''}` : ' · up to date' : '') },
 ];
@@ -203,7 +199,7 @@ const PAGES = {
         : wifi.ssid ? `<div class="hero"><div class="tile" style="background:#26a69a22;color:#4db6ac">${ic('net')}</div>
             <div style="flex:1"><div class="big">Connected to ${esc(wifi.ssid)}</div><div class="small">${esc(wifi.name)}${wifi.freq ? ` · ${(wifi.freq / 1000).toFixed(1)} GHz` : ''}</div></div>${sig(wifi.signal)}</div>
             <div class="facts"><div><b>IP address</b><span>${esc(noPrefix(wifi.ip) || '–')}</span></div><div><b>Signal</b><span>${esc(wifi.signal || '–')}</span></div>
-              <div><b>MAC</b><span>${esc(wifi.mac || '–')}</span></div><div><b>Region</b><span>${esc(S.wifi_reg || '–')}</span></div></div>`
+              <div><b>MAC</b><span>${esc(wifi.mac || '–')}</span></div></div>`
           : row('Not connected', `${esc(wifi.name)} · no Wi-Fi network in use`, chip('', 'Off'))) +
       `<div class="note">Wi-Fi networks are set up when the tablet is installed, not here.</div>` +
       group('This tablet', row('Hostname', 'Name of the tablet in the network', val(S.host))) };
@@ -237,7 +233,7 @@ const PAGES = {
       row('Radio info', 'Firmware, addresses, counters', chev, tap("go('radio')")));
     const lvl = st.tx_power === S.tx_max ? 'max' : st.tx_power === S.tx_normal ? 'normal' : null;
     html += group('Transmit power', `<div class="row col ${zbBusy ? 'off' : ''}"><div class="t">Power
-        <div class="sub">Maximum allowed reaches further. The limit follows the country (${esc(countryName(S.country))}, see Region).</div></div>
+        <div class="sub">Maximum allowed reaches further (+10 dBm, the EU limit)</div></div>
         ${seg(lvl, [['normal', 'Normal'], ['max', 'Maximum allowed']], 'zbTx')}</div>`);
     if (zbBusy && zbBusy !== 'mode') html += `<div class="note">${zbBusy === 'join' ? 'Joining… (up to 2 minutes)' : zbBusy === 'leave' ? 'Leaving…' : 'Working…'}</div>`;
     if (joined) html += group('', row('<span class="danger">Leave the network</span>', 'Devices that route through this tablet must find another way', chev,
@@ -314,18 +310,6 @@ const PAGES = {
   pin: () => ({ title: S.pin ? 'Change PIN' : 'Set a PIN', back: 'security', html:
     `<div class="card"><div class="inline-pad"><div class="why" id="pinwhy" style="font-size:22px">Enter a new PIN</div>${keypad('new')}</div></div>` }),
 
-  region: () => {
-    const wifi = S.net.find(n => n.wifi), want = S.country;
-    return { title: 'Region', desc: 'The country sets the legal radio limits for Zigbee and Wi-Fi.', html:
-      group('Country', COUNTRIES.map(([c, n]) => row(n, c === '00' ? 'Uses the EU limits (safe everywhere in Europe)' : '',
-        want === c ? ic('check', 'color:var(--primary);width:30px;height:30px') : '', tap(`setCountry('${c}')`))).join('')) +
-      group('What it changes',
-        row('Zigbee transmit power', 'Normal and Maximum allowed follow the limit of this country', '') +
-        (wifi ? row('Wi-Fi region', S.wifi_reg && S.wifi_reg !== want
-            ? `Now ${esc(S.wifi_reg)}; changes to ${esc(want)} at the next app start (System, Restart the app)` : 'Allowed Wi-Fi channels and power', val(S.wifi_reg || '–'))
-          : row('Wi-Fi region', 'No Wi-Fi adapter on this tablet', ''))) };
-  },
-
   system: () => ({ title: 'System', html:
     `<div class="tiles">
       <div class="card"><b>Temperature</b><span>${S.temp.toFixed(0)} °C</span><small>processor${S.temp >= 80 ? ', hot' : ''}</small></div>
@@ -375,8 +359,6 @@ function render(force) {
   if (!force && p.html === lastHtml) return;
   lastHtml = p.html;
   $('ptitle').textContent = p.title;
-  $('pdesc').textContent = p.desc || '';
-  $('pdesc').hidden = !p.desc;
   $('crumb').hidden = !p.back;
   if (p.back) $('crumb').querySelector('span').textContent = PAGES[p.back](arg).title;
   $('content').innerHTML = p.html;
@@ -452,11 +434,6 @@ function advMove(el, lo, hi, kind) {
   $(el.id + 'v').textContent = kind === 'thr' ? v.toFixed(2) : pct(v);
 }
 function advDone(el, id) { dragging = false; personSet(id === 'thr' ? { threshold: el.value / 100 } : { near: el.value / 100 }); }
-async function setCountry(c) {
-  S.country = c; render(true);
-  try { await call('set_country', { code: c }); toast('Country: ' + countryName(c)); } catch (e) { fail(e); }
-  refresh(); zbPoll();
-}
 function askRemovePin() {
   confirmDlg('Remove the PIN?', 'Anyone at the tablet can then open the settings.', 'Remove', async () => {
     try { await call('set_pin', { pin: '' }); S.pin = false; render(true); toast('PIN removed'); } catch (e) { fail(e); }

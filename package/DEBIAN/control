@@ -3,7 +3,7 @@ Architecture: all
 Maintainer: wf2489t-firmware
 Section: misc
 Priority: optional
-Depends: linux-image-wf2489t, u-boot-menu, firmware-realtek, wpasupplicant, iw,
+Depends: linux-image-wf2489t, u-boot-menu, firmware-realtek, wpasupplicant,
  wireless-regdb, systemd-resolved, systemd-timesyncd, gpiod, i2c-tools,
  alsa-utils, pipewire, pipewire-pulse, pipewire-alsa, wireplumber,
  pulseaudio-utils, labwc, squeekboard, waybar, wlrctl, chromium,

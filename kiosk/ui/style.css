@@ -38,7 +38,6 @@ svg.i { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-widt
   color: var(--primary); font-size: 19px; }
 .crumb:active { background: var(--raised); }
 #ptitle { font-size: 34px; font-weight: 600; margin: 8px 0 0; }
-#pdesc { color: var(--dim); font-size: 18px; margin-top: 6px; }
 #scroll { flex: 1; overflow-y: auto; }
 #content { max-width: 1256px; padding: 8px 56px 64px; }
 

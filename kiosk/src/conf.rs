@@ -11,14 +11,13 @@ pub struct Conf {
     pub brightness: f64,     // manual level, raw backlight value
     pub screen_off_min: u32, // 0 = never
     pub pin: String,         // "salt:sha256hex", empty = no PIN
-    pub country: String,     // ISO code (DE, AT, CH, GB, US) or "00" = other: Zigbee power limits
     pub person_wake: String, // screen on for a person "room" (anywhere in the picture) or only "near"
     pub led: crate::led::LedConf, // LED ring (led.rs)
 }
 
 impl Default for Conf {
     fn default() -> Self {
-        Conf { auto_brightness: std::env::var("KIOSK_AUTO_BRIGHTNESS").map_or(true, |v| v != "no"), brightness: 128.0, screen_off_min: default_screen_off(), pin: String::new(), country: "DE".into(), person_wake: default_wake(), led: Default::default() }
+        Conf { auto_brightness: std::env::var("KIOSK_AUTO_BRIGHTNESS").map_or(true, |v| v != "no"), brightness: 128.0, screen_off_min: default_screen_off(), pin: String::new(), person_wake: default_wake(), led: Default::default() }
     }
 }
 
