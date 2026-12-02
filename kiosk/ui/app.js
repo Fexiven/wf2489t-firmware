@@ -322,7 +322,8 @@ const PAGES = {
       row('Reboot the tablet', 'Takes about a minute', `<button class="btn red" onclick="askReboot()">${ic('power')} Reboot</button>`)) }),
 
   about: () => ({ title: 'About', back: 'system', html:
-    group('Software', [['App version', S.version], ['U-Boot', S.uboot], ['Linux', S.kernel], ['Debian', S.debian]].map(([k, v]) => row(k, '', val(v || '–'))).join('')) +
+    group('Software', [['App version', S.version], ['U-Boot', S.uboot], ['Linux', S.kernel], ['Debian', S.debian]].map(([k, v]) =>
+      row(k, '', val(v || '–'), k === 'App version' ? 'class="row" onclick="verTap()"' : undefined)).join('')) +
     group('Device', [['Model', 'WF2489T'], ['Chip serial number', S.serial || '–'], ['Hostname', S.host], ['Home Assistant device id', S.mqtt_id],
       ['Memory', `${gb(S.mem[0])} of ${gb(S.mem[1])} used`], ['Storage', `${gb(S.disk[0])} of ${gb(S.disk[1])} used`]].map(([k, v]) => row(k, '', val(v))).join('')) +
     group('', row('Licences', 'Open-source software used on this tablet', chev, tap("go('lic')"))) }),
@@ -434,6 +435,13 @@ function advMove(el, lo, hi, kind) {
   $(el.id + 'v').textContent = kind === 'thr' ? v.toFixed(2) : pct(v);
 }
 function advDone(el, id) { dragging = false; personSet(id === 'thr' ? { threshold: el.value / 100 } : { near: el.value / 100 }); }
+// 6 taps on the app version within 3 s: the tablet's own easter egg command, if it has one
+let verTaps = [];
+function verTap() {
+  const now = Date.now();
+  verTaps = verTaps.filter(t => now - t < 3000).concat(now);
+  if (verTaps.length >= 6) { verTaps = []; call('easter_egg').catch(() => {}); }
+}
 function askRemovePin() {
   confirmDlg('Remove the PIN?', 'Anyone at the tablet can then open the settings.', 'Remove', async () => {
     try { await call('set_pin', { pin: '' }); S.pin = false; render(true); toast('PIN removed'); } catch (e) { fail(e); }

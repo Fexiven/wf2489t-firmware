@@ -174,6 +174,18 @@ async fn zigbee_tx(max: bool) -> Result<Value, String> { zigbee_ui::set_tx(max) 
 #[tauri::command]
 fn screen_off(k: State<Arc<Kiosk>>) { k.power(false, false) }
 
+/// 6 taps on the app version: a local command, only if this tablet has one (it is not
+/// part of the firmware). Started without the MQTT login, and waited for (no zombie).
+const EASTER_EGG: &str = "/usr/local/bin/wf2489t-easter-egg";
+
+#[tauri::command]
+fn easter_egg() {
+    std::thread::spawn(|| {
+        let c = std::process::Command::new(EASTER_EGG).env_remove("KIOSK_MQTT_USER").env_remove("KIOSK_MQTT_PASSWORD").spawn();
+        if let Ok(mut c) = c { let _ = c.wait(); }
+    });
+}
+
 /// Quit; kiosk-session starts the app again after 3 s.
 #[tauri::command]
 fn restart_app(app: AppHandle) { app.exit(0) }
@@ -225,7 +237,7 @@ fn main() {
         .manage(k)
         .invoke_handler(tauri::generate_handler![get_state, set_brightness,
             set_auto, set_timeout, set_pin, check_pin, zigbee_status, zigbee_mode, zigbee_cmd, zigbee_tx,
-            screen_off, restart_app, reboot, updates, set_person, set_led])
+            screen_off, easter_egg, restart_app, reboot, updates, set_person, set_led])
         .setup(move |app| {
             // maximized, not fullscreen: the on-screen keyboard then shrinks the window
             WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
