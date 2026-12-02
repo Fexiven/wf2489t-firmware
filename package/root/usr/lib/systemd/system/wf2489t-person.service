@@ -4,8 +4,8 @@ Description=Person sensor from the front camera (NPU), for the kiosk app
 [Service]
 Environment=PYTHONPATH=/usr/lib/wf2489t/python
 ExecStart=/usr/libexec/wf2489t/person
-DynamicUser=yes
-SupplementaryGroups=video render
+# the kiosk user (in groups video and render: camera and NPU), like the app
+User=kiosk
 # the Cortex-A72 cores
 CPUAffinity=4-7
 Restart=on-failure
@@ -14,6 +14,11 @@ RestartSec=10
 # switches the screen); settings from /var/lib/wf2489t-person/settings.json
 # (written by the app, read-only here)
 RuntimeDirectory=wf2489t-person
+# the sandbox DynamicUser gave it before
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
 
 [Install]
 WantedBy=multi-user.target
