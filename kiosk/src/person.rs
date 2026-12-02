@@ -53,12 +53,15 @@ pub fn state() -> Option<Value> {
     std::fs::read_to_string(STATE).ok().and_then(|s| serde_json::from_str(&s).ok())
 }
 
-/// Whether the state shows a person for the screen ("room" or "near"): only while
-/// the sensor is on and the state is fresh (a stopped or hanging service counts
-/// as nobody, so only touch and the timeout rule apply).
-pub fn seen(key: &str) -> bool {
-    let Some(v) = state() else { return false };
+/// The state while the sensor is on and the state is fresh (written in the last 30 s),
+/// else None: a stopped or hanging service counts as off.
+pub fn live() -> Option<Value> {
+    let v = state()?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64;
     let fresh = v["updated"].as_i64().is_some_and(|t| (now - t).abs() <= 30);
-    v["enabled"].as_bool().unwrap_or(true) && fresh && v[key].as_bool().unwrap_or(false)
+    (v["enabled"].as_bool().unwrap_or(false) && fresh).then_some(v)
 }
+
+/// Whether the sensor sees a person for the screen ("room" or "near"); off or not
+/// running = nobody, so only touch and the timeout rule apply.
+pub fn seen(key: &str) -> bool { live().is_some_and(|v| v[key].as_bool().unwrap_or(false)) }

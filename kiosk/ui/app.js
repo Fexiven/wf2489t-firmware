@@ -183,7 +183,7 @@ const PAGES = {
     group('Connection', S.mqtt
       ? row('MQTT', `${esc(S.mqtt)} · device ${esc(S.mqtt_id)}${['connected', 'connecting', 'off'].includes(S.mqtt_state) ? '' : `<br>${esc(S.mqtt_state)}`}`,
           S.mqtt_state === 'connected' ? chip('ok', 'Connected') : S.mqtt_state === 'connecting' ? chip('warn', 'Connecting') : chip('err', 'Not connected'))
-        + row('Shown in Home Assistant as', 'WF2489T Kiosk: display, brightness, auto brightness, LED ring, ambient light, processor temperature')
+        + row('Shown in Home Assistant as', 'WF2489T Kiosk: display, brightness, auto brightness, LED ring, ambient light, processor temperature, person sensor, NPU')
       : row('MQTT', 'Not set up (KIOSK_MQTT_URL in /etc/default/kiosk)', chip('', 'MQTT off'))) }),
 
   net: () => {

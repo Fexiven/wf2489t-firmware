@@ -1,27 +1,27 @@
 #!/usr/bin/python3
-# Person sensor from the front camera (GC5035) for Home Assistant, attached to
-# the kiosk app's device "WF2489T Kiosk" (MQTT discovery). EfficientDet-Lite0 (COCO, int8) on the NPU
+# Person sensor from the front camera (GC5035). EfficientDet-Lite0 (COCO, int8) on the NPU
 # through Mesa's Teflon delegate (mesa-teflon-rk3576) checks a frame every
 # second, every 0.5 s for 10 s after a person was seen. Nothing runs on the CPU:
 # without the NPU, delegate or model the service logs one line, marks the
-# entities unavailable and exits. Images are never stored or sent.
+# state unavailable and exits. Images are never stored or sent.
 #
-# Publishes: Person in room (any person >= threshold, two checks in a row, on
-# until KIOSK_PERSON_HOLD s without one), Person near (a person box at least
-# "near" of the frame height), Person count, Person score, and every 30 s NPU
-# load (from the rocket driver's fdinfo), NPU clock, NPU temperature and the
-# time per check.
+# Finds: in room (any person >= threshold, two checks in a row, on until
+# KIOSK_PERSON_HOLD s without one), near (a person box at least "near" of the
+# frame height), the person count and best score, and every 30 s the NPU load
+# (from the rocket driver's fdinfo), NPU clock, NPU temperature and the time per
+# check.
 # Settings: /var/lib/wf2489t-person/settings.json {"enabled", "threshold", "near"},
 # written by the kiosk app's settings page and read again when it changes; a
 # missing file or key = KIOSK_PERSON (yes/no), KIOSK_PERSON_THRESHOLD and
 # KIOSK_PERSON_NEAR from /etc/default/kiosk. Switched off, the service only waits
-# for the file to change (camera stopped, entities unavailable in HA).
-# Local state for the kiosk app, which owns the screen (on when a person is seen,
-# off after its timeout) and shows it live: /run/wf2489t-person/state, {"enabled",
-# "room", "near", "score" (best person, 0..1), "box" (its height, 0..1 of the
-# frame), "check_ms", "rate" (checks per second), "npu" (the detector's NPU
-# device is open), "updated": unix time}, written (atomically) at every check.
-# MQTT only when KIOSK_MQTT_URL is set (KIOSK_MQTT_* from /etc/default/kiosk).
+# for the file to change (camera stopped).
+# State for the kiosk app, which owns the screen (on when a person is seen, off
+# after its timeout), shows it live and publishes it to Home Assistant (MQTT):
+# /run/wf2489t-person/state, {"enabled", "room", "near", "count", "score" (best
+# person, 0..1), "box" (its height, 0..1 of the frame), "check_ms", "rate" (checks
+# per second), "npu" (the detector's NPU device is open), "stats" ({"load",
+# "freq", "temp", "check"}, every 30 s), "updated": unix time}, written
+# (atomically) at every check.
 import collections
 import glob
 import json
@@ -239,67 +239,6 @@ class Presence:
         return seen_near
 
 
-class Mqtt:
-    def __init__(self):
-        url = env("KIOSK_MQTT_URL", "")
-        self.args, self.id = None, ""
-        if not url:
-            return
-        host, _, port = url.split("://", 1)[-1].partition(":")
-        args = ["-h", host, "-p", port or "1883"]
-        if env("KIOSK_MQTT_USER"):
-            args += ["-u", env("KIOSK_MQTT_USER"), "-P", env("KIOSK_MQTT_PASSWORD", "")]
-        # the kiosk app's device id (wf2489t-kiosk: MAC of end0, else the first interface)
-        net = "/sys/class/net/"
-        dev = "end0" if os.path.exists(net + "end0") else next(n for n in sorted(os.listdir(net)) if n != "lo")
-        self.id = "wf2489t-" + open(net + dev + "/address").read().strip().replace(":", "") + "-kiosk"
-        self.args = args
-
-    def discovery(self):
-        i = self.id
-        dev = f'"device":{{"identifiers":["{i}"]}}'
-        avail = f'"availability_topic":"wf2489t/{i}/person/availability"'
-        for key, name, cls in (("person_room", "Person in room", "occupancy"),
-                               ("person_near", "Person near", "presence")):
-            self.pub(f"homeassistant/binary_sensor/{i}/{key}/config",
-                     f'{{"name":"{name}","unique_id":"{i}_{key}","object_id":"{i}_{key}",'
-                     f'"device_class":"{cls}","state_topic":"wf2489t/{i}/{key}/state",{avail},{dev}}}')
-        for key, name, unit, extra in (("load", "NPU load", "%", ""),
-                                       ("freq", "NPU clock", "MHz", '"device_class":"frequency",'),
-                                       ("temp", "NPU temperature", "°C", '"device_class":"temperature",'),
-                                       ("check", "Person check time", "ms", '"device_class":"duration",')):
-            self.pub(f"homeassistant/sensor/{i}/npu_{key}/config",
-                     f'{{"name":"{name}","unique_id":"{i}_npu_{key}","object_id":"{i}_npu_{key}",'
-                     f'"state_class":"measurement","entity_category":"diagnostic",{extra}'
-                     f'"state_topic":"wf2489t/{i}/person/npu","value_template":"{{{{ value_json.{key} }}}}",'
-                     f'"unit_of_measurement":"{unit}",{avail},{dev}}}')
-        for key, name, unit in (("count", "Person count", ""), ("score", "Person score", "%")):
-            self.pub(f"homeassistant/sensor/{i}/person_{key}/config",
-                     f'{{"name":"{name}","unique_id":"{i}_person_{key}","object_id":"{i}_person_{key}",'
-                     f'"state_class":"measurement","state_topic":"wf2489t/{i}/person/info",'
-                     f'"value_template":"{{{{ value_json.{key} }}}}",'
-                     + (f'"unit_of_measurement":"{unit}",' if unit else "") + f'{avail},{dev}}}')
-
-    def pub(self, topic, msg, retain=True):
-        if self.args:
-            subprocess.run(["mosquitto_pub", *self.args, *(["-r"] if retain else []), "-t", topic, "-m", msg],
-                           check=False)
-
-    def state(self, what, on):
-        self.pub(f"wf2489t/{self.id}/{what}/state", "ON" if on else "OFF")
-
-    def available(self, on):
-        self.pub(f"wf2489t/{self.id}/person/availability", "online" if on else "offline")
-
-    def info(self, count, score):
-        self.pub(f"wf2489t/{self.id}/person/info", f'{{"count":{count},"score":{round(score * 100)}}}')
-
-    def npu(self, stats):
-        self.pub(f"wf2489t/{self.id}/person/npu",
-                 "{" + ",".join(f'"{k}":{"null" if v is None else v}' for k, v in stats.items()) + "}")
-
-
-
 class Stats:
     """NPU load from the engine time the rocket driver reports per client in
     fdinfo (drm-engine-npu<core>, kernel patch rk3576-npu-open 0012; this
@@ -366,64 +305,51 @@ def load_detector():
 
 def main():
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
-    mqtt = Mqtt()
-    mqtt.discovery()
     settings, det = Settings(), None
-    try:
-        while True:
-            if not settings.enabled:                   # off: wait for the setting
-                mqtt.available(False)
-                write_state(False)
-                while not settings.enabled:
-                    time.sleep(1)
-                    settings.poll()
-                continue
-            if det is None:                            # loaded once, at the first switch-on
-                det = load_detector()
-                if not det:
-                    mqtt.available(False)
-                    return
-            mqtt.available(True)
-            run(mqtt, det, settings)                   # returns when switched off
-    finally:
-        mqtt.available(False)
+    while True:
+        if not settings.enabled:                       # off: wait for the setting
+            write_state(False)
+            while not settings.enabled:
+                time.sleep(1)
+                settings.poll()
+            continue
+        if det is None:                                # loaded once, at the first switch-on
+            det = load_detector()
+            if not det:
+                return
+        run(det, settings)                             # returns when switched off
 
 
-def write_state(enabled, room=False, near=False, score=0.0, box=0.0, check_ms=None, rate=0.0, npu=False):
+def write_state(enabled, room=False, near=False, count=0, score=0.0, box=0.0, check_ms=None, rate=0.0, npu=False,
+                stats=None):
     """For the kiosk app: written to a temporary file and renamed, readable by all."""
     tmp = STATE + ".tmp"
     with open(tmp, "w") as f:
-        json.dump({"enabled": enabled, "room": room, "near": near, "score": round(score, 3), "box": round(box, 3),
-                   "check_ms": check_ms, "rate": round(rate, 2), "npu": npu, "updated": int(time.time())}, f)
+        json.dump({"enabled": enabled, "room": room, "near": near, "count": count, "score": round(score, 3),
+                   "box": round(box, 3), "check_ms": check_ms, "rate": round(rate, 2), "npu": npu, "stats": stats,
+                   "updated": int(time.time())}, f)
     os.chmod(tmp, 0o644)
     os.replace(tmp, STATE)
 
 
-def run(mqtt, det, settings):
+def run(det, settings):
     cam = Sensor()
     stream = subprocess.Popen(["v4l2-ctl", "-d", "/dev/video0", "--stream-mmap", "--stream-count=0",
                                "--stream-to=-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
-        sense(mqtt, det, settings, cam, stream)
+        sense(det, settings, cam, stream)
     finally:                                           # switched off (or exit): release the camera
         stream.terminate()
         stream.wait()
-        mqtt.state("person_room", False)
-        mqtt.state("person_near", False)
-        mqtt.info(0, 0.0)
 
 
-def sense(mqtt, det, settings, cam, stream):
+def sense(det, settings, cam, stream):
     frame, settle = bytearray(FRAME), 2
     p = Presence(settings.threshold, settings.near)
-    due = last_info = 0.0                              # when the next check is due
-    stats, last_stats = Stats(), time.monotonic()
+    due = 0.0                                          # when the next check is due
+    stats, last_stats, npu = Stats(), time.monotonic(), None
     write_state(True, npu=stats.npu)
     times = collections.deque(maxlen=10)               # last check times, for checks per second
-    info = (-1, -1)
-    mqtt.state("person_room", False)
-    mqtt.state("person_near", False)
-    mqtt.info(0, 0.0)
     while True:
         if stream.stdout.readinto(frame) != FRAME:     # buffered: reads one whole frame
             sys.exit("camera stream ended")
@@ -446,23 +372,13 @@ def sense(mqtt, det, settings, cam, stream):
         took = time.monotonic() - now
         stats.check(took)
         times.append(now)
-        room, near = p.room, p.near
         p.update(now, dets)
         gap = FAST if now - p.last_seen < FAST_FOR else INTERVAL
         due = due + gap if now - due < gap else now + gap   # fixed schedule; resync when far behind
-        if p.room != room:
-            mqtt.state("person_room", p.room)
-        if p.near != near:
-            mqtt.state("person_near", p.near)
-        rate = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 else 0.0
-        write_state(True, p.room, p.near, p.best, p.box, round(took * 1000), rate, stats.npu)
-        new = (p.count, round(p.best * 20) / 20)       # publish on count change, score in 5 % steps
-        if new[0] != info[0] or (new != info and now - last_info > 5):
-            info, last_info = new, now
-            mqtt.info(p.count, p.best)
         if now - last_stats >= STATS_EVERY:
-            last_stats = now
-            mqtt.npu(stats.take())
+            last_stats, npu = now, stats.take()
+        rate = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 else 0.0
+        write_state(True, p.room, p.near, p.count, p.best, p.box, round(took * 1000), rate, stats.npu, npu)
 
 
 if __name__ == "__main__":

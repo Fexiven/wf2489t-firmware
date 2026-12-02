@@ -7,11 +7,14 @@
 //   homeassistant/light/<id>/led/config              LED ring (JSON schema: on/off, RGB, brightness)
 //   homeassistant/sensor/<id>/ambient_light/config   Ambient light (lx; only with the light sensor)
 //   homeassistant/sensor/<id>/soc_temperature/config Processor temperature (thermal zone package-thermal)
+//   homeassistant/binary_sensor/<id>/person_room|person_near/config, sensor/<id>/person_count|
+//   person_score|npu_load|npu_freq|npu_temp|npu_check/config: the person sensor (wf2489t-person's
+//   state file, person.rs), unavailable while it is off or not running
 //   wf2489t/<id>/availability                        online / offline (last will)
 //   wf2489t/<id>/display/power/state, display/brightness/state, auto_brightness/state,
-//   led_ring/state, ambient_light/state, soc_temperature/state
-// Commands (not retained): wf2489t/<id>/display/power/set (ON/OFF, also sent by
-//   wf2489t-person), display/brightness/set, auto_brightness/set (ON/OFF),
+//   led_ring/state, ambient_light/state, soc_temperature/state, person/availability,
+//   person_room/state, person_near/state, person/info ({count, score %}), person/npu ({load, freq, temp, check})
+// Commands (not retained): wf2489t/<id>/display/power/set (ON/OFF), display/brightness/set, auto_brightness/set (ON/OFF),
 //   led_ring/set (JSON)
 // The LED ring was a template light of the earlier wf2489t-mqtt service
 // (homeassistant/light/<id>/led_ring/config): a retained config there is cleared.
@@ -53,10 +56,9 @@ fn options(suffix: &str) -> Option<MqttOptions> {
     Some(o)
 }
 
-const ENTITIES: [(&str, &str); 5] =
-    [("light", "display"), ("switch", "auto_brightness"), ("light", "led"), ("sensor", "ambient_light"), ("sensor", "soc_temperature")];
-const STATES: [&str; 7] = ["display/power/state", "display/brightness/state", "auto_brightness/state",
-    "led_ring/state", "ambient_light/state", "soc_temperature/state", "availability"];
+const STATES: [&str; 12] = ["display/power/state", "display/brightness/state", "auto_brightness/state",
+    "led_ring/state", "ambient_light/state", "soc_temperature/state", "person/availability", "person_room/state",
+    "person_near/state", "person/info", "person/npu", "availability"];
 const OLD_LED: &str = "led_ring/config"; // under homeassistant/light/<id>/
 
 /// processor temperature in °C (thermal zone package-thermal)
@@ -90,18 +92,47 @@ fn discovery(id: &str) -> Vec<(String, String)> {
             "command_topic": format!("{b}/led_ring/set"), "state_topic": format!("{b}/led_ring/state"),
             "supported_color_modes": ["rgb"]}));
     }
-    // the same ids as the earlier wf2489t-mqtt service: the entities stay as they were
     if crate::display::find_als().is_some() {
-        add("sensor", "ambient_light", "Ambient Light", json!({"object_id": format!("{id}_ambient_light"),
-            "device_class": "illuminance", "unit_of_measurement": "lx", "state_class": "measurement",
+        add("sensor", "ambient_light", "Ambient Light", json!({"device_class": "illuminance", "unit_of_measurement": "lx", "state_class": "measurement",
             "state_topic": format!("{b}/ambient_light/state")}));
     }
     if soc_temp().is_some() {
-        add("sensor", "soc_temperature", "Processor Temperature", json!({"object_id": format!("{id}_processor_temperature"),
-            "device_class": "temperature", "unit_of_measurement": "°C", "state_class": "measurement", "icon": "mdi:radiator",
+        add("sensor", "soc_temperature", "Processor Temperature", json!({"device_class": "temperature", "unit_of_measurement": "°C", "state_class": "measurement", "icon": "mdi:radiator",
             "state_topic": format!("{b}/soc_temperature/state")}));
     }
+    // the person sensor, with its own availability (extra keys replace the common ones)
+    let pavail = format!("{b}/person/availability");
+    for (key, name, cls) in [("person_room", "Person in room", "occupancy"), ("person_near", "Person near", "presence")] {
+        add("binary_sensor", key, name, json!({"device_class": cls,
+            "state_topic": format!("{b}/{key}/state"), "availability_topic": pavail}));
+    }
+    for (key, name, unit) in [("count", "Person count", ""), ("score", "Person score", "%")] {
+        let mut e = json!({"state_class": "measurement",
+            "state_topic": format!("{b}/person/info"), "value_template": format!("{{{{ value_json.{key} }}}}"),
+            "availability_topic": pavail});
+        if !unit.is_empty() { e["unit_of_measurement"] = json!(unit) }
+        add("sensor", &format!("person_{key}"), name, e);
+    }
+    for (key, name, unit, class) in [("load", "NPU load", "%", None), ("freq", "NPU clock", "MHz", Some("frequency")),
+        ("temp", "NPU temperature", "°C", Some("temperature")), ("check", "Person check time", "ms", Some("duration"))] {
+        let mut e = json!({"state_class": "measurement", "entity_category": "diagnostic",
+            "state_topic": format!("{b}/person/npu"), "value_template": format!("{{{{ value_json.{key} }}}}"),
+            "unit_of_measurement": unit, "availability_topic": pavail});
+        if let Some(c) = class { e["device_class"] = json!(c) }
+        add("sensor", &format!("npu_{key}"), name, e);
+    }
     v
+}
+
+/// The person sensor's MQTT states from its state file: availability (online while it
+/// runs, is switched on and wrote in the last 30 s), room, near, count and score (5 %
+/// steps), NPU statistics; empty strings (not published) while there is nothing.
+fn person_states() -> [String; 5] {
+    let Some(v) = crate::person::live() else { return ["offline".into(), "".into(), "".into(), "".into(), "".into()] };
+    let score = (v["score"].as_f64().unwrap_or(0.0) * 20.0).round() * 5.0;
+    let npu = if v["stats"].is_object() { v["stats"].to_string() } else { String::new() };
+    ["online".into(), onoff(v["room"].as_bool().unwrap_or(false)), onoff(v["near"].as_bool().unwrap_or(false)),
+     json!({"count": v["count"].as_i64().unwrap_or(0), "score": score}).to_string(), npu]
 }
 
 fn onoff(b: bool) -> String { if b { "ON".into() } else { "OFF".into() } }
@@ -136,7 +167,8 @@ pub fn start(k: Arc<Kiosk>) {
             let on = k2.disp.lock().unwrap().on;
             let auto = k2.conf.lock().unwrap().auto_brightness;
             let led = crate::led::state_json(&k2.conf.lock().unwrap().led).to_string();
-            let now = vec![onoff(on), k2.percent().to_string(), onoff(auto), led, slow[0].clone(), slow[1].clone()];
+            let mut now = vec![onoff(on), k2.percent().to_string(), onoff(auto), led, slow[0].clone(), slow[1].clone()];
+            now.extend(person_states());
             for (i, t) in STATES[..now.len()].iter().enumerate() {
                 if !now[i].is_empty() && last.get(i) != Some(&now[i]) {
                     let _ = c2.publish(format!("{b2}/{t}"), QoS::AtLeastOnce, true, now[i].clone());
@@ -191,7 +223,7 @@ pub fn remove() {
     let Some(o) = options("-remove") else { eprintln!("no KIOSK_MQTT_URL"); return };
     let id = device_id();
     let b = format!("wf2489t/{id}");
-    let mut topics: Vec<String> = ENTITIES.iter().map(|(k, o)| format!("homeassistant/{k}/{id}/{o}/config")).collect();
+    let mut topics: Vec<String> = discovery(&id).into_iter().map(|(t, _)| t).collect();
     topics.push(format!("homeassistant/light/{id}/{OLD_LED}"));
     for t in STATES { topics.push(format!("{b}/{t}")) }
     let (client, mut conn) = Client::new(o, 50);

@@ -1,7 +1,5 @@
 [Unit]
-Description=Person sensor from the front camera in Home Assistant (MQTT, NPU)
-After=network-online.target
-Wants=network-online.target
+Description=Person sensor from the front camera (NPU), for the kiosk app
 
 [Service]
 EnvironmentFile=/etc/default/kiosk

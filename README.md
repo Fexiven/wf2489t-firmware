@@ -135,8 +135,8 @@ front): brightness and auto brightness, screen timeout, PIN, LED ring (colour,
 brightness, dim with the room light, flash when someone comes in), network
 status, Zigbee. The app is a Home Assistant device over MQTT
 (`wf2489t-<MAC>-kiosk`: display, LED ring, light sensor, temperature;
-`wf2489t-kiosk --mqtt-remove` deletes its entities); the person sensor service
-adds the person sensor and NPU diagnostics to it. The
+`wf2489t-kiosk --mqtt-remove` deletes its entities), with the person sensor
+and NPU diagnostics from the person sensor service. The
 screen turns on when the person sensor sees someone and off after the screen
 timeout with nobody seen and no touch.
 
