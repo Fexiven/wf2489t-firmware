@@ -1,0 +1,4 @@
+# keep the NPU cores powered: powering them off and on between person-sensor
+# runs (runtime PM autosuspend) freezes the whole SoC after minutes to hours
+# (stress test, Dec 2026: 3 freezes in ~2 h when power-cycling, none in 2 h powered)
+ACTION=="add|bind", SUBSYSTEM=="platform", DRIVER=="rocket", ATTR{power/control}="on"

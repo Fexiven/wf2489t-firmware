@@ -35,6 +35,8 @@ elif [ -d /run/systemd/system ]; then
 	udevadm control --reload || true
 	# the LED ring's group permission (70-wf2489t-led.rules), before the kiosk restarts
 	udevadm trigger --action=add --subsystem-match=leds --sysname-match=rgb:status || true
+	# the NPU stays powered (70-wf2489t-npu.rules)
+	udevadm trigger --action=add --subsystem-match=platform --sysname-match='*.npu' || true
 	udevadm settle -t 5 || true
 	systemctl try-restart $units
 	# a service new in this version is enabled above but not running yet
