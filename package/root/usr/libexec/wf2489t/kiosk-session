@@ -15,11 +15,14 @@ unset KIOSK_MQTT_USER KIOSK_MQTT_PASSWORD
 squeekboard &
 keep waybar -c /usr/share/wf2489t/waybar/config.jsonc -s /usr/share/wf2489t/waybar/style.css &
 # web NAME URL [FLAGS]: one Chromium profile per page, so each page is its own
-# process (restarted on its own, and its flags apply to that page only)
+# process (restarted on its own, and its flags apply to that page only). Guest-proof:
+# no pinch zoom, no swipe back/forward, no right-click menu (chromium-kiosk extension)
 web() {
 	n=$1 u=$2; shift 2
 	keep chromium --ozone-platform=wayland --enable-wayland-ime --no-first-run --password-store=basic \
-		--start-maximized --user-data-dir="$HOME/.config/chromium-$n" "$@" --app="$u"
+		--start-maximized --user-data-dir="$HOME/.config/chromium-$n" \
+		--disable-pinch --overscroll-history-navigation=0 \
+		--load-extension=/usr/share/wf2489t/chromium-kiosk "$@" --app="$u"
 }
 # Spotify 1.5x larger: its desktop layout is made for a mouse at arm's length
 web spotify https://open.spotify.com --force-device-scale-factor=1.5 &

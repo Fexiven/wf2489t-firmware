@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "WF2489T kiosk",
+  "version": "1",
+  "description": "No right-click menu (two-finger tap, long press) in the kiosk pages.",
+  "content_scripts": [{
+    "matches": ["<all_urls>"],
+    "js": ["kiosk.js"],
+    "run_at": "document_start",
+    "all_frames": true,
+    "match_about_blank": true
+  }]
+}

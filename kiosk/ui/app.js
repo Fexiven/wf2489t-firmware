@@ -364,8 +364,14 @@ function render(force) {
   if (p.back) $('crumb').querySelector('span').textContent = PAGES[p.back]().title;
   $('content').innerHTML = p.html;
 }
-// no redraw while a finger is down (a redraw under the finger would lose the tap)
-// a finger is down: don't redraw under it; at most 3 s, in case the release is never reported
+// guests: no browser menu (two-finger tap, long press) and no pinch zoom (WebKitGTK only
+// zooms on touches the page did not cancel; one finger still taps and scrolls)
+document.addEventListener('contextmenu', e => e.preventDefault(), true);
+const noPinch = e => { if (e.touches.length > 1) e.preventDefault(); };
+document.addEventListener('touchstart', noPinch, { capture: true, passive: false });
+document.addEventListener('touchmove', noPinch, { capture: true, passive: false });
+// a finger is down: don't redraw under it (that would lose the tap); at most 3 s, in case
+// the release is never reported
 document.addEventListener('pointerdown', () => { touchUntil = Date.now() + 3000; }, true);
 const lift = () => { touchUntil = Date.now() + 400; };
 document.addEventListener('pointerup', lift, true);
