@@ -37,6 +37,8 @@ elif [ -d /run/systemd/system ]; then
 	udevadm trigger --action=add --subsystem-match=leds --sysname-match=rgb:status || true
 	# the NPU stays powered (70-wf2489t-npu.rules)
 	udevadm trigger --action=add --subsystem-match=platform --sysname-match='*.npu' || true
+	# CPU governor (tmpfiles.d/wf2489t-cpufreq.conf)
+	systemd-tmpfiles --create wf2489t-cpufreq.conf || true
 	udevadm settle -t 5 || true
 	systemctl try-restart $units
 	# a service new in this version is enabled above but not running yet

@@ -317,6 +317,11 @@ const PAGES = {
       <div class="card"><b>Updates</b><span>${UP ? UP.count : '…'}</span><small>${UP ? UP.count ? 'available · install over SSH with apt upgrade' : 'everything is up to date' : 'checking…'}</small></div></div>` +
     group('', row('About this tablet', 'Version, device, licences', chev, tap("go('about')")) +
       (UP && UP.count ? row('Updates available', esc(UP.packages.slice(0, 4).map(p => p.name).join(', ')) + (UP.count > 4 ? ', …' : ''), chev, tap("go('updates')")) : '')) +
+    group('Performance',
+      row('Performance mode', S.cpu_perf
+        ? `Processor at full speed: smoother taps and animations, a little warmer${S.governor && S.governor !== 'performance' ? ' · not applied (' + esc(S.governor) + ')' : ''}`
+        : 'Processor speed follows the load: saves power, the screen can react more slowly',
+        sw(S.cpu_perf), tap('setCpuPerf()'))) +
     group('Restart',
       row('Restart the app', 'Takes about 5 seconds; the screen goes black briefly', `<button class="btn" onclick="askRestart()">${ic('restart')} Restart</button>`) +
       row('Reboot the tablet', 'Takes about a minute', `<button class="btn red" onclick="askReboot()">${ic('power')} Reboot</button>`)) }),
@@ -401,6 +406,10 @@ function bright(el) {
   call('set_brightness', { percent: +el.value, save: false }).catch(fail);
 }
 function brightDone(el) { dragging = false; call('set_brightness', { percent: +el.value, save: true }).catch(fail); }
+function setCpuPerf() {
+  S.cpu_perf = !S.cpu_perf; render(true);
+  call('set_cpu_mode', { performance: S.cpu_perf }).then(g => { S.governor = g; render(true); }).catch(fail);
+}
 function setAuto() { S.auto = !S.auto; render(true); call('set_auto', { on: S.auto }).catch(fail); }
 function setTimeoutMin(m) { S.timeout = m; render(true); call('set_timeout', { minutes: m }).catch(fail); }
 // LED ring

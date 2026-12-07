@@ -11,11 +11,12 @@ pub struct Conf {
     pub pin: String,         // "salt:sha256hex", empty = no PIN
     pub person_wake: String, // screen on for a person "room" (anywhere in the picture) or only "near"
     pub led: crate::led::LedConf, // LED ring (led.rs)
+    pub cpu_performance: bool, // CPUs at full clock (governor "performance") or following the load (schedutil)
 }
 
 impl Default for Conf {
     fn default() -> Self {
-        Conf { auto_brightness: true, brightness: 128.0, screen_off_min: 5, pin: String::new(), person_wake: "room".into(), led: Default::default() }
+        Conf { auto_brightness: true, brightness: 128.0, screen_off_min: 5, pin: String::new(), person_wake: "room".into(), led: Default::default(), cpu_performance: true }
     }
 }
 

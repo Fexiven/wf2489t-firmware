@@ -50,6 +50,7 @@ async fn get_state(k: State<'_, Arc<Kiosk>>) -> Result<Value, String> {
         "tx_normal": tx_normal, "tx_max": tx_max,
         "brightness": k.percent(), "auto": c.auto_brightness, "lux": lux,
         "timeout": c.screen_off_min, "touch": k.touch_found(),
+        "cpu_perf": c.cpu_performance, "governor": cpu_governor(),
         "url": std::env::var("KIOSK_URL").unwrap_or_default(), "pin": !c.pin.is_empty(),
         "net": net::interfaces(),
         "host": display::rd("/etc/hostname"), "temp": temp, "uptime_h": up / 3600.0,
@@ -136,6 +137,30 @@ fn set_led(k: State<Arc<Kiosk>>, on: Option<bool>, rgb: Option<[u8; 3]>, brightn
 
 #[tauri::command]
 fn set_auto(k: State<Arc<Kiosk>>, on: bool) { k.set_auto(on) }
+
+/// Performance mode: every CPU cluster at its highest clock ("performance"), or the clock following the load
+/// ("schedutil", which also lets the scheduler keep the kiosk on the slow cores). The package's
+/// tmpfiles.d/wf2489t-cpufreq.conf lets group video (the kiosk user) write the governor.
+fn apply_cpu_mode(performance: bool) {
+    let gov = if performance { "performance" } else { "schedutil" };
+    for e in std::fs::read_dir("/sys/devices/system/cpu/cpufreq").into_iter().flatten().flatten() {
+        let p = e.path().join("scaling_governor");
+        if e.file_name().to_string_lossy().starts_with("policy") {
+            if let Err(err) = std::fs::write(&p, gov) { eprintln!("{}: {err}", p.display()) }
+        }
+    }
+}
+
+fn cpu_governor() -> String { display::rd("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor") }
+
+#[tauri::command]
+fn set_cpu_mode(k: State<Arc<Kiosk>>, performance: bool) -> String {
+    let mut c = k.conf.lock().unwrap();
+    c.cpu_performance = performance;
+    c.save();
+    apply_cpu_mode(performance);
+    cpu_governor()
+}
 
 #[tauri::command]
 fn set_timeout(k: State<Arc<Kiosk>>, minutes: u32) {
@@ -232,12 +257,13 @@ fn main() {
         grabbed: AtomicBool::new(false),
         mqtt: Mutex::new("off".into()),
     });
+    apply_cpu_mode(k.conf.lock().unwrap().cpu_performance);
     let k2 = k.clone();
     tauri::Builder::default()
         .manage(k)
         .invoke_handler(tauri::generate_handler![get_state, set_brightness,
             set_auto, set_timeout, set_pin, check_pin, zigbee_status, zigbee_mode, zigbee_cmd, zigbee_tx,
-            screen_off, easter_egg, restart_app, reboot, updates, set_person, set_led])
+            screen_off, easter_egg, restart_app, reboot, updates, set_person, set_led, set_cpu_mode])
         .setup(move |app| {
             // maximized, not fullscreen: the on-screen keyboard then shrinks the window
             WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
