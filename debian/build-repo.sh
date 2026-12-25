@@ -41,9 +41,12 @@ L=build/dl/rkwifibt-LICENSE
 [ -f $L ] || curl -sSfL -o $L https://raw.githubusercontent.com/radxa/rkwifibt/$RKW/LICENSE
 echo "ec1dabfa95bf2e8f0de4311a9ceacfd841c45a772bf7eab3aa4c121284616df2  $L" | sha256sum -c --quiet
 install -D -m 644 $L $F/usr/share/doc/brcmfmac4381-firmware/copyright
+# the firmware itself is unchanged, but a different package (paths, control, licence)
+# must still upgrade on the tablet: bump this number when this block changes
+FWV=1
 cat > $F/DEBIAN/control <<CONTROL
 Package: brcmfmac4381-firmware
-Version: 0~git20260414.${RKW%${RKW#???????}}
+Version: 0~git20260414.${RKW%${RKW#???????}}+wf$FWV
 Architecture: all
 Maintainer: wf2489t-firmware
 Section: kernel
