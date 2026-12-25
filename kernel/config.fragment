@@ -31,6 +31,11 @@ CONFIG_VIDEO_DW_MIPI_CSI2RX=m
 # NPU: rocket (kernel/patches/npu); clock scaling uses devfreq simple_ondemand (defconfig)
 CONFIG_DRM_ACCEL=y
 CONFIG_DRM_ACCEL_ROCKET=m
+# swap in compressed RAM (systemd-zram-generator, package/): 4 GB is tight for two
+# Chromium windows and the camera service, the OOM killer took a window once
+CONFIG_ZRAM=m
+CONFIG_ZRAM_BACKEND_ZSTD=y
+CONFIG_ZRAM_DEF_COMP_ZSTD=y
 # Wi-Fi: BCM4381 (AMPAK AP6281S) on SDIO, mainline brcmfmac (kernel/patches/0014)
 CONFIG_BRCMFMAC_SDIO=y
 # no debug info: no 100 MB -dbg package nobody installs, a faster build
