@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # build date from the last uboot/tf-a/dts commit
       - name: Build TF-A + U-Boot
         run: make uboot
       - uses: actions/upload-artifact@v7
