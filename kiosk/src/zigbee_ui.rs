@@ -62,8 +62,9 @@ fn send(cmd: &str, args: Value) -> Result<Value, String> {
     let req = Value::Object(req);
     let mut s = std::os::unix::net::UnixStream::connect(CONTROL)
         .map_err(|e| format!("router not reachable ({CONTROL}: {e})"))?;
-    // join and leave take a while (README.md: up to ~95 s and ~30 s)
-    let secs = match cmd { "join" => 120, "leave" => 40, _ => 10 };
+    // join and leave take a while (README.md: up to ~95 s and ~30 s); the router
+    // gives up after 150 s (zigbee/src/router.rs), so wait longer than that
+    let secs = match cmd { "join" => 155, "leave" => 45, _ => 10 };
     s.set_read_timeout(Some(std::time::Duration::from_secs(secs))).ok();
     writeln!(s, "{req}").map_err(|e| e.to_string())?;
     let mut line = String::new();
