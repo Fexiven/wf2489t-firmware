@@ -29,12 +29,11 @@ of the next task. The 10 test models give byte-identical results.
 
 Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- drivers/accel/rocket/rocket_core.h |  7 ++-
- drivers/accel/rocket/rocket_job.c  | 70 +++++++++++++-----------------
+ drivers/accel/rocket/rocket_core.h |  7 +++-
+ drivers/accel/rocket/rocket_job.c  | 70 ++++++++++++++++----------------------
  2 files changed, 35 insertions(+), 42 deletions(-)
-
 diff --git a/drivers/accel/rocket/rocket_core.h b/drivers/accel/rocket/rocket_core.h
-index fd93dfac1..ad6c37c8e 100644
+index 255f3703f..b9aca5121 100644
 --- a/drivers/accel/rocket/rocket_core.h
 +++ b/drivers/accel/rocket/rocket_core.h
 @@ -9,6 +9,7 @@
@@ -43,9 +42,9 @@ index fd93dfac1..ad6c37c8e 100644
  #include <linux/reset.h>
 +#include <linux/spinlock.h>
  
- struct rocket_iommu_domain;
+ struct rocket_vm;
  
-@@ -51,7 +52,11 @@ struct rocket_core {
+@@ -65,7 +66,11 @@ struct rocket_core {
  
  	struct iommu_group *iommu_group;
  
@@ -59,10 +58,10 @@ index fd93dfac1..ad6c37c8e 100644
  
  	/*
 diff --git a/drivers/accel/rocket/rocket_job.c b/drivers/accel/rocket/rocket_job.c
-index 9a35bf3b5..8b1c9aeda 100644
+index 1934e82a8..af3779d3b 100644
 --- a/drivers/accel/rocket/rocket_job.c
 +++ b/drivers/accel/rocket/rocket_job.c
-@@ -381,7 +381,7 @@ static struct dma_fence *rocket_job_run(struct drm_sched_job *sched_job)
+@@ -385,7 +385,7 @@ static struct dma_fence *rocket_job_run(struct drm_sched_job *sched_job)
  	if (ret < 0)
  		goto err_put_pm;
  
@@ -71,7 +70,7 @@ index 9a35bf3b5..8b1c9aeda 100644
  		core->in_flight_job = job;
  		rocket_job_hw_submit(core, job);
  	}
-@@ -397,38 +397,31 @@ static struct dma_fence *rocket_job_run(struct drm_sched_job *sched_job)
+@@ -401,38 +401,31 @@ static struct dma_fence *rocket_job_run(struct drm_sched_job *sched_job)
  	return ERR_PTR(ret);
  }
  
@@ -124,7 +123,7 @@ index 9a35bf3b5..8b1c9aeda 100644
  }
  
  /* The RK3576 PC has its task status at 0x48 instead of 0x3c. */
-@@ -480,7 +473,7 @@ rocket_reset(struct rocket_core *core, struct drm_sched_job *bad)
+@@ -484,7 +477,7 @@ rocket_reset(struct rocket_core *core, struct drm_sched_job *bad)
  	 */
  	disable_irq(core->irq);
  
@@ -133,7 +132,7 @@ index 9a35bf3b5..8b1c9aeda 100644
  		if (powered) {
  			rocket_job_dump_state(core);
  			rocket_pc_writel(core, INTERRUPT_MASK, 0x0);
-@@ -574,15 +567,6 @@ static const struct drm_sched_backend_ops rocket_sched_ops = {
+@@ -578,15 +571,6 @@ static const struct drm_sched_backend_ops rocket_sched_ops = {
  	.free_job = rocket_job_free
  };
  
@@ -149,7 +148,7 @@ index 9a35bf3b5..8b1c9aeda 100644
  static irqreturn_t rocket_job_irq_handler(int irq, void *data)
  {
  	struct rocket_core *core = data;
-@@ -605,9 +589,16 @@ static irqreturn_t rocket_job_irq_handler(int irq, void *data)
+@@ -609,9 +593,16 @@ static irqreturn_t rocket_job_irq_handler(int irq, void *data)
  	      raw_status & PC_INTERRUPT_RAW_STATUS_DPU_1))
  		return IRQ_NONE;
  
@@ -168,7 +167,7 @@ index 9a35bf3b5..8b1c9aeda 100644
  }
  
  int rocket_job_init(struct rocket_core *core)
-@@ -624,18 +615,15 @@ int rocket_job_init(struct rocket_core *core)
+@@ -628,18 +619,15 @@ int rocket_job_init(struct rocket_core *core)
  
  	INIT_WORK(&core->reset.work, rocket_reset_work);
  	spin_lock_init(&core->fence_lock);
@@ -190,15 +189,12 @@ index 9a35bf3b5..8b1c9aeda 100644
  	if (ret) {
  		dev_err(core->dev, "failed to request job irq");
  		return ret;
-@@ -748,7 +736,7 @@ void rocket_job_close(struct rocket_file_priv *rocket_priv)
+@@ -757,7 +745,7 @@ void rocket_job_close(struct rocket_file_priv *rocket_priv)
  		guard(mutex)(&rcore->attach_lock);
- 		if (rcore->attached != rocket_priv->domain)
+ 		if (rcore->attached != rocket_priv->vm)
  			continue;
 -		scoped_guard(mutex, &rcore->job_lock)
 +		scoped_guard(spinlock_irqsave, &rcore->job_lock)
  			busy = rcore->in_flight_job &&
- 			       rcore->in_flight_job->domain == rocket_priv->domain;
+ 			       rcore->in_flight_job->vm == rocket_priv->vm;
  		if (!busy)
--- 
-2.55.0
-

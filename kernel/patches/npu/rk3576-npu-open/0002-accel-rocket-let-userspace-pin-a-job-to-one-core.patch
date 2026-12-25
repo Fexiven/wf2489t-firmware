@@ -25,15 +25,14 @@ Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  drivers/accel/rocket/rocket_drv.c |  4 +++
  drivers/accel/rocket/rocket_drv.h |  4 +++
- drivers/accel/rocket/rocket_job.c | 52 ++++++++++++++++++++++++++++---
- include/uapi/drm/rocket_accel.h   | 17 ++++++++++
- 4 files changed, 72 insertions(+), 5 deletions(-)
-
+ drivers/accel/rocket/rocket_job.c | 54 ++++++++++++++++++++++++++++++++++-----
+ include/uapi/drm/rocket_accel.h   | 17 ++++++++++++
+ 4 files changed, 73 insertions(+), 6 deletions(-)
 diff --git a/drivers/accel/rocket/rocket_drv.c b/drivers/accel/rocket/rocket_drv.c
-index c094f6843..3bb95bf46 100644
+index bc0c94621..f0bbba386 100644
 --- a/drivers/accel/rocket/rocket_drv.c
 +++ b/drivers/accel/rocket/rocket_drv.c
-@@ -135,6 +135,7 @@ rocket_ioctl_get_param(struct drm_device *dev, void *data, struct drm_file *file
+@@ -134,6 +134,7 @@ rocket_ioctl_get_param(struct drm_device *dev, void *data, struct drm_file *file
  {
  	struct rocket_device *rdev = to_rocket_device(dev);
  	struct drm_rocket_get_param *args = data;
@@ -41,7 +40,7 @@ index c094f6843..3bb95bf46 100644
  	const struct rocket_soc_data *soc;
  
  	if (args->reserved != 0) {
-@@ -150,6 +151,9 @@ rocket_ioctl_get_param(struct drm_device *dev, void *data, struct drm_file *file
+@@ -149,6 +150,9 @@ rocket_ioctl_get_param(struct drm_device *dev, void *data, struct drm_file *file
  	case DRM_ROCKET_PARAM_HW_VERSION:
  		args->value = soc->hw_version;
  		return 0;
@@ -52,12 +51,12 @@ index c094f6843..3bb95bf46 100644
  		return -EINVAL;
  	}
 diff --git a/drivers/accel/rocket/rocket_drv.h b/drivers/accel/rocket/rocket_drv.h
-index 0cd692a66..c12711ee9 100644
+index 2ba836688..cadffea4b 100644
 --- a/drivers/accel/rocket/rocket_drv.h
 +++ b/drivers/accel/rocket/rocket_drv.h
-@@ -26,6 +26,10 @@ struct rocket_file_priv {
- 	struct mutex mm_lock;
+@@ -28,6 +28,10 @@ struct rocket_file_priv {
  
+ 	struct drm_gpu_scheduler **scheds;
  	struct drm_sched_entity sched_entity;
 +
 +	/* one entity per core, for jobs pinned with drm_rocket_job.core */
@@ -65,15 +64,16 @@ index 0cd692a66..c12711ee9 100644
 +	unsigned int num_core_entities;
  };
  
- struct rocket_iommu_domain *rocket_iommu_domain_get(struct rocket_file_priv *rocket_priv);
+ struct rocket_vm *rocket_vm_get(struct rocket_file_priv *rocket_priv);
 diff --git a/drivers/accel/rocket/rocket_job.c b/drivers/accel/rocket/rocket_job.c
-index a68ca5585..91c9187c4 100644
+index fa51851ef..7e0cb4ec5 100644
 --- a/drivers/accel/rocket/rocket_job.c
 +++ b/drivers/accel/rocket/rocket_job.c
-@@ -661,12 +661,47 @@ int rocket_job_open(struct rocket_file_priv *rocket_priv)
- 	if (WARN_ON(ret))
- 		return ret;
+@@ -670,12 +670,47 @@ int rocket_job_open(struct rocket_file_priv *rocket_priv)
+ 	else
+ 		rocket_priv->scheds = scheds;
  
+-	return ret;
 +	/*
 +	 * One more entity per core, each bound to that core's scheduler only,
 +	 * for jobs pinned with drm_rocket_job.core. The shared entity above
@@ -99,10 +99,10 @@ index a68ca5585..91c9187c4 100644
 +	}
 +	rocket_priv->num_core_entities = rdev->num_cores;
 +
- 	return 0;
++	return 0;
 +
 +err_destroy:
-+	kfree(rocket_priv->sched_entity.sched_list);
++	kfree(rocket_priv->scheds);
 +	drm_sched_entity_destroy(&rocket_priv->sched_entity);
 +	return ret ? ret : -ENOMEM;
  }
@@ -116,9 +116,9 @@ index a68ca5585..91c9187c4 100644
 +		drm_sched_entity_destroy(&rocket_priv->core_entities[core]);
 +	kfree(rocket_priv->core_entities);
  
- 	kfree(entity->sched_list);
  	drm_sched_entity_destroy(entity);
-@@ -686,12 +721,19 @@ static int rocket_ioctl_submit_job(struct drm_device *dev, struct drm_file *file
+ 	kfree(rocket_priv->scheds);
+@@ -695,12 +730,19 @@ static int rocket_ioctl_submit_job(struct drm_device *dev, struct drm_file *file
  {
  	struct rocket_device *rdev = to_rocket_device(dev);
  	struct rocket_file_priv *file_priv = file->driver_priv;
@@ -138,9 +138,9 @@ index a68ca5585..91c9187c4 100644
  	rjob = kzalloc_obj(*rjob);
  	if (!rjob)
  		return -ENOMEM;
-@@ -701,8 +743,7 @@ static int rocket_ioctl_submit_job(struct drm_device *dev, struct drm_file *file
+@@ -710,8 +752,7 @@ static int rocket_ioctl_submit_job(struct drm_device *dev, struct drm_file *file
  	rjob->rdev = rdev;
- 	rjob->domain = rocket_iommu_domain_get(file_priv);
+ 	rjob->vm = rocket_vm_get(file_priv);
  
 -	ret = drm_sched_job_init(&rjob->base,
 -				 &file_priv->sched_entity,
@@ -148,7 +148,7 @@ index a68ca5585..91c9187c4 100644
  				 1, NULL, file->client_id);
  	if (ret)
  		goto out_put_job;
-@@ -748,7 +789,8 @@ int rocket_ioctl_submit(struct drm_device *dev, void *data, struct drm_file *fil
+@@ -757,7 +798,8 @@ int rocket_ioctl_submit(struct drm_device *dev, void *data, struct drm_file *fil
  	if (args->job_count == 0)
  		return 0;
  
@@ -158,7 +158,7 @@ index a68ca5585..91c9187c4 100644
  		drm_dbg(dev, "job_struct_size field in drm_rocket_submit struct is too small.\n");
  		return -EINVAL;
  	}
-@@ -758,7 +800,7 @@ int rocket_ioctl_submit(struct drm_device *dev, void *data, struct drm_file *fil
+@@ -767,7 +809,7 @@ int rocket_ioctl_submit(struct drm_device *dev, void *data, struct drm_file *fil
  		return -EINVAL;
  	}
  
@@ -167,7 +167,7 @@ index a68ca5585..91c9187c4 100644
  	if (!jobs) {
  		drm_dbg(dev, "Failed to allocate incoming job array\n");
  		return -ENOMEM;
-@@ -767,7 +809,7 @@ int rocket_ioctl_submit(struct drm_device *dev, void *data, struct drm_file *fil
+@@ -776,7 +818,7 @@ int rocket_ioctl_submit(struct drm_device *dev, void *data, struct drm_file *fil
  	for (i = 0; i < args->job_count; i++) {
  		if (copy_from_user(&jobs[i],
  				   u64_to_user_ptr(args->jobs) + i * args->job_struct_size,
@@ -214,6 +214,3 @@ index 597bf892c..7fe59be06 100644
  };
  
  /**
--- 
-2.55.0
-

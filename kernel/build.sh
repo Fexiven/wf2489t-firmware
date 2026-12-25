@@ -1,15 +1,16 @@
 #!/bin/sh
 # Mainline kernel for the WF2489T as Debian packages (runs in the build container).
 # arm64 defconfig + kernel/config.fragment, board DTS from dts/, kernel/patches/*
-# and the NPU patches (kernel/patches/npu/, until they are upstream).
+# and the NPU patches (kernel/patches/npu/, until they are upstream). Linux 7.4
+# already has the mmc core fix that was patch 0002.
 # Output: out/kernel/linux-image-*.deb and
 # linux-image-wf2489t (depends on the kernel and the Wi-Fi firmware, so apt
 # upgrade gets new kernels). Wi-Fi (BCM4381) is mainline brcmfmac, patch 0014.
 # Version: date of the last commit that changed kernel/ or dts/.
 set -eu
 REPO=https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git
-TAG=v7.4-rc1
-COMMIT=6628e7d4c6b25c8d18f1345e3a20d21829aae7e4
+TAG=v7.4
+COMMIT=87b69755cfd30f028f8f8822a7f1ea88036f7d88
 
 SRC=build/linux OBJ=build/linux-obj
 if [ ! -d $SRC/.git ]; then

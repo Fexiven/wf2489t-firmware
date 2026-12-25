@@ -21,12 +21,11 @@ Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
  drivers/accel/rocket/rocket_job.c | 14 ++++++++++----
  include/uapi/drm/rocket_accel.h   |  5 +++++
  3 files changed, 18 insertions(+), 4 deletions(-)
-
 diff --git a/drivers/accel/rocket/rocket_drv.c b/drivers/accel/rocket/rocket_drv.c
-index 3bb95bf46..fdc9724c1 100644
+index f0bbba386..adeb509b5 100644
 --- a/drivers/accel/rocket/rocket_drv.c
 +++ b/drivers/accel/rocket/rocket_drv.c
-@@ -154,6 +154,9 @@ rocket_ioctl_get_param(struct drm_device *dev, void *data, struct drm_file *file
+@@ -153,6 +153,9 @@ rocket_ioctl_get_param(struct drm_device *dev, void *data, struct drm_file *file
  	case DRM_ROCKET_PARAM_NUM_CORES:
  		args->value = rocket_priv->num_core_entities;
  		return 0;
@@ -37,7 +36,7 @@ index 3bb95bf46..fdc9724c1 100644
  		return -EINVAL;
  	}
 diff --git a/drivers/accel/rocket/rocket_job.c b/drivers/accel/rocket/rocket_job.c
-index 0597e34b8..3cb4cd90e 100644
+index b530d04d6..f08a10bf9 100644
 --- a/drivers/accel/rocket/rocket_job.c
 +++ b/drivers/accel/rocket/rocket_job.c
 @@ -22,6 +22,13 @@
@@ -65,7 +64,7 @@ index 0597e34b8..3cb4cd90e 100644
  
  	if (core->soc->task_con_16bit)
  		rocket_pc_writel(core, TASK_CON,
-@@ -611,8 +618,7 @@ static irqreturn_t rocket_job_irq_handler(int irq, void *data)
+@@ -615,8 +622,7 @@ static irqreturn_t rocket_job_irq_handler(int irq, void *data)
  	WARN_ON(raw_status & PC_INTERRUPT_RAW_STATUS_DMA_READ_ERROR);
  	WARN_ON(raw_status & PC_INTERRUPT_RAW_STATUS_DMA_WRITE_ERROR);
  
@@ -95,6 +94,3 @@ index 7fe59be06..ef868a2a2 100644
  };
  
  /**
--- 
-2.55.0
-

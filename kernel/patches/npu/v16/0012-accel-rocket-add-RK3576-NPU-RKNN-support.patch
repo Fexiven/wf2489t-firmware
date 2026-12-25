@@ -18,31 +18,38 @@ The number of NPU cores is taken from the driver's own match table.
 Signed-off-by: Jiaxing Hu <gahing@gahingwoo.com>
 ---
  drivers/accel/rocket/rocket_core.c   |  2 ++
- drivers/accel/rocket/rocket_core.h   |  3 ++-
+ drivers/accel/rocket/rocket_core.h   |  3 +++
  drivers/accel/rocket/rocket_device.c |  3 ++-
  drivers/accel/rocket/rocket_drv.c    | 14 +++++++++++---
  drivers/accel/rocket/rocket_drv.h    |  2 ++
  drivers/accel/rocket/rocket_job.c    | 20 ++++++++++++++++----
- 6 files changed, 35 insertions(+), 9 deletions(-)
-
+ 6 files changed, 36 insertions(+), 8 deletions(-)
 diff --git a/drivers/accel/rocket/rocket_core.c b/drivers/accel/rocket/rocket_core.c
-index b202d15816a3..128ebb4f19fb 100644
+index 6071ced66..cf9b33231 100644
 --- a/drivers/accel/rocket/rocket_core.c
 +++ b/drivers/accel/rocket/rocket_core.c
 @@ -32,6 +32,8 @@ int rocket_core_init(struct rocket_core *core)
- 	core->clks[1].id = "hclk";
- 	core->clks[2].id = "npu";
- 	core->clks[3].id = "pclk";
-+	core->clks[4].id = "aclk_cbuf";
-+	core->clks[5].id = "hclk_cbuf";
+ 	core->clks[ROCKET_CLK_HCLK].id = "hclk";
+ 	core->clks[ROCKET_CLK_NPU].id = "npu";
+ 	core->clks[ROCKET_CLK_PCLK].id = "pclk";
++	core->clks[ROCKET_CLK_ACLK_CBUF].id = "aclk_cbuf";
++	core->clks[ROCKET_CLK_HCLK_CBUF].id = "hclk_cbuf";
  	err = devm_clk_bulk_get(dev, core->soc->num_clks, core->clks);
  	if (err)
  		return dev_err_probe(dev, err, "failed to get clocks for core %d\n", core->index);
 diff --git a/drivers/accel/rocket/rocket_core.h b/drivers/accel/rocket/rocket_core.h
-index bfbf5110b524..d5d353cc38e7 100644
+index 0b88aaf4d..b62d4d102 100644
 --- a/drivers/accel/rocket/rocket_core.h
 +++ b/drivers/accel/rocket/rocket_core.h
-@@ -30,6 +30,7 @@
+@@ -32,12 +32,15 @@ enum rocket_clk {
+ 	ROCKET_CLK_HCLK,
+ 	ROCKET_CLK_NPU,
+ 	ROCKET_CLK_PCLK,
++	ROCKET_CLK_ACLK_CBUF,
++	ROCKET_CLK_HCLK_CBUF,
+ 	ROCKET_CLK_MAX,
+ };
+ 
  struct rocket_soc_data {
  	unsigned int num_clks;
  	unsigned int num_resets;
@@ -50,17 +57,8 @@ index bfbf5110b524..d5d353cc38e7 100644
  };
  
  struct rocket_core {
-@@ -42,7 +43,7 @@ struct rocket_core {
- 	void __iomem *pc_iomem;
- 	void __iomem *cna_iomem;
- 	void __iomem *core_iomem;
--	struct clk_bulk_data clks[4];
-+	struct clk_bulk_data clks[6];
- 	struct reset_control_bulk_data resets[2];
- 
- 	struct iommu_group *iommu_group;
 diff --git a/drivers/accel/rocket/rocket_device.c b/drivers/accel/rocket/rocket_device.c
-index efd004194c1a..39e8b7c49896 100644
+index db137e2ec..868af86d0 100644
 --- a/drivers/accel/rocket/rocket_device.c
 +++ b/drivers/accel/rocket/rocket_device.c
 @@ -9,6 +9,7 @@
@@ -81,10 +79,10 @@ index efd004194c1a..39e8b7c49896 100644
  			num_cores++;
  
 diff --git a/drivers/accel/rocket/rocket_drv.c b/drivers/accel/rocket/rocket_drv.c
-index 1030d8407b78..fff31c1ebe52 100644
+index 45039af43..b0c35437b 100644
 --- a/drivers/accel/rocket/rocket_drv.c
 +++ b/drivers/accel/rocket/rocket_drv.c
-@@ -226,13 +226,21 @@ static void rocket_remove(struct platform_device *pdev)
+@@ -252,13 +252,21 @@ static void rocket_remove(struct platform_device *pdev)
  static const struct rocket_soc_data rk3588_soc_data = {
  	.num_clks = 4,
  	.num_resets = 2,
@@ -108,7 +106,7 @@ index 1030d8407b78..fff31c1ebe52 100644
  
  static int find_core_for_dev(struct device *dev)
  {
-@@ -291,7 +299,7 @@ static struct platform_driver rocket_driver = {
+@@ -317,7 +325,7 @@ static struct platform_driver rocket_driver = {
  	.driver	 = {
  		.name = "rocket",
  		.pm = pm_ptr(&rocket_pm_ops),
@@ -118,7 +116,7 @@ index 1030d8407b78..fff31c1ebe52 100644
  };
  
 diff --git a/drivers/accel/rocket/rocket_drv.h b/drivers/accel/rocket/rocket_drv.h
-index 2c673bb99ccc..0cd692a66b85 100644
+index 7069ececf..2ba836688 100644
 --- a/drivers/accel/rocket/rocket_drv.h
 +++ b/drivers/accel/rocket/rocket_drv.h
 @@ -6,10 +6,12 @@
@@ -132,10 +130,10 @@ index 2c673bb99ccc..0cd692a66b85 100644
  extern const struct dev_pm_ops rocket_pm_ops;
 +extern const struct of_device_id rocket_dt_match[];
  
- struct rocket_iommu_domain {
+ struct rocket_vm {
  	struct iommu_domain *domain;
 diff --git a/drivers/accel/rocket/rocket_job.c b/drivers/accel/rocket/rocket_job.c
-index ea23a44b1d9e..a33c9ea694f0 100644
+index baf0d0c0b..132aa7407 100644
 --- a/drivers/accel/rocket/rocket_job.c
 +++ b/drivers/accel/rocket/rocket_job.c
 @@ -31,6 +31,11 @@
@@ -172,6 +170,3 @@ index ea23a44b1d9e..a33c9ea694f0 100644
  
  	rocket_pc_writel(core, TASK_DMA_BASE_ADDR, PC_TASK_DMA_BASE_ADDR_DMA_BASE_ADDR(0x0));
  
--- 
-2.43.0
-

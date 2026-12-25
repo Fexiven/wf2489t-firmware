@@ -16,11 +16,10 @@ Signed-off-by: Jiaxing Hu <gahing@gahingwoo.com>
 Acked-by: Conor Dooley <conor.dooley@microchip.com>
 Reviewed-by: Heiko Stuebner <heiko@sntech.de>
 ---
- .../bindings/power/rockchip,power-controller.yaml         | 8 ++++++++
+ .../devicetree/bindings/power/rockchip,power-controller.yaml      | 8 ++++++++
  1 file changed, 8 insertions(+)
-
 diff --git a/Documentation/devicetree/bindings/power/rockchip,power-controller.yaml b/Documentation/devicetree/bindings/power/rockchip,power-controller.yaml
-index b41db576f95d..83741f048716 100644
+index b41db576f..83741f048 100644
 --- a/Documentation/devicetree/bindings/power/rockchip,power-controller.yaml
 +++ b/Documentation/devicetree/bindings/power/rockchip,power-controller.yaml
 @@ -136,6 +136,13 @@ $defs:
@@ -45,6 +44,3 @@ index b41db576f95d..83741f048716 100644
                      pm_qos = <&qos_iep>;
                      #power-domain-cells = <0>;
                  };
--- 
-2.43.0
-

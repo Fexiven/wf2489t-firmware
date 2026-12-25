@@ -40,11 +40,10 @@ Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  drivers/accel/rocket/rocket_device.c |  1 +
  drivers/accel/rocket/rocket_device.h |  3 +++
- drivers/accel/rocket/rocket_job.c    | 31 ++++++++++++++++++++++++++--
+ drivers/accel/rocket/rocket_job.c    | 31 +++++++++++++++++++++++++++++--
  3 files changed, 33 insertions(+), 2 deletions(-)
-
 diff --git a/drivers/accel/rocket/rocket_device.c b/drivers/accel/rocket/rocket_device.c
-index 39e8b7c49..624b7a135 100644
+index 868af86d0..55237af26 100644
 --- a/drivers/accel/rocket/rocket_device.c
 +++ b/drivers/accel/rocket/rocket_device.c
 @@ -33,6 +33,7 @@ struct rocket_device *rocket_device_init(struct platform_device *pdev,
@@ -53,7 +52,7 @@ index 39e8b7c49..624b7a135 100644
  	rdev->max_cores = num_cores;
 +	rdev->irq_cpu = -1;
  
- 	rdev->cores = devm_kcalloc(dev, num_cores, sizeof(*rdev->cores), GFP_KERNEL);
+ 	rdev->cores = devm_kzalloc_objs(dev, *rdev->cores, num_cores);
  	if (!rdev->cores)
 diff --git a/drivers/accel/rocket/rocket_device.h b/drivers/accel/rocket/rocket_device.h
 index c62d56701..64a3a022a 100644
@@ -70,10 +69,10 @@ index c62d56701..64a3a022a 100644
  
  struct rocket_device *rocket_device_init(struct platform_device *pdev,
 diff --git a/drivers/accel/rocket/rocket_job.c b/drivers/accel/rocket/rocket_job.c
-index a313cad75..d981c5c39 100644
+index ce9310d08..230424c3a 100644
 --- a/drivers/accel/rocket/rocket_job.c
 +++ b/drivers/accel/rocket/rocket_job.c
-@@ -601,6 +601,26 @@ static irqreturn_t rocket_job_irq_handler(int irq, void *data)
+@@ -605,6 +605,26 @@ static irqreturn_t rocket_job_irq_handler(int irq, void *data)
  	return IRQ_HANDLED;
  }
  
@@ -100,7 +99,7 @@ index a313cad75..d981c5c39 100644
  int rocket_job_init(struct rocket_core *core)
  {
  	struct drm_sched_init_args args = {
-@@ -643,8 +663,9 @@ int rocket_job_init(struct rocket_core *core)
+@@ -647,8 +667,9 @@ int rocket_job_init(struct rocket_core *core)
  	 * dependency it has on the other core, and the run-job work for a job
  	 * whose dependency was just signalled from the NPU interrupt then runs
  	 * right after it on the CPU that took the interrupt, instead of waking
@@ -112,7 +111,7 @@ index a313cad75..d981c5c39 100644
  	 */
  	core->submit_wq = alloc_workqueue("rocket-submit-%d",
  					  WQ_HIGHPRI | WQ_MEM_RECLAIM | WQ_PERCPU,
-@@ -671,6 +692,10 @@ int rocket_job_init(struct rocket_core *core)
+@@ -675,6 +696,10 @@ int rocket_job_init(struct rocket_core *core)
  
  void rocket_job_fini(struct rocket_core *core)
  {
@@ -123,7 +122,7 @@ index a313cad75..d981c5c39 100644
  	scoped_guard(mutex, &core->attach_lock)
  		rocket_core_detach_domain(core);
  
-@@ -847,6 +872,8 @@ int rocket_ioctl_submit(struct drm_device *dev, void *data, struct drm_file *fil
+@@ -856,6 +881,8 @@ int rocket_ioctl_submit(struct drm_device *dev, void *data, struct drm_file *fil
  	if (args->job_count == 0)
  		return 0;
  
@@ -132,6 +131,3 @@ index a313cad75..d981c5c39 100644
  	/* the struct before drm_rocket_job.core was added is still accepted */
  	if (args->job_struct_size < offsetof(struct drm_rocket_job, core)) {
  		drm_dbg(dev, "job_struct_size field in drm_rocket_submit struct is too small.\n");
--- 
-2.55.0
-

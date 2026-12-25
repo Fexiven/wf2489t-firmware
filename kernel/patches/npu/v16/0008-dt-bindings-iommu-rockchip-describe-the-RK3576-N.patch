@@ -19,11 +19,10 @@ this list decides whether the IOMMU can reset.
 Signed-off-by: Jiaxing Hu <gahing@gahingwoo.com>
 Acked-by: Conor Dooley <conor.dooley@microchip.com>
 ---
- .../bindings/iommu/rockchip,iommu.yaml        | 26 +++++++++++++++++++
+ .../devicetree/bindings/iommu/rockchip,iommu.yaml  | 26 ++++++++++++++++++++++
  1 file changed, 26 insertions(+)
-
 diff --git a/Documentation/devicetree/bindings/iommu/rockchip,iommu.yaml b/Documentation/devicetree/bindings/iommu/rockchip,iommu.yaml
-index 6ce41d11ff5e..e40c9ac2b463 100644
+index 6ce41d11f..e40c9ac2b 100644
 --- a/Documentation/devicetree/bindings/iommu/rockchip,iommu.yaml
 +++ b/Documentation/devicetree/bindings/iommu/rockchip,iommu.yaml
 @@ -26,6 +26,7 @@ properties:
@@ -81,6 +80,3 @@ index 6ce41d11ff5e..e40c9ac2b463 100644
  additionalProperties: false
  
  examples:
--- 
-2.43.0
-

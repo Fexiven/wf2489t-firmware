@@ -22,14 +22,13 @@ time, two of them on both cores, 0 of 1000 results wrong.
 
 Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- drivers/accel/rocket/rocket_device.c |  6 +++++
- drivers/accel/rocket/rocket_device.h | 19 +++++++++++++++
- drivers/accel/rocket/rocket_job.c    | 35 ++++++++++++++++++++++++++++
+ drivers/accel/rocket/rocket_device.c |  6 ++++++
+ drivers/accel/rocket/rocket_device.h | 19 +++++++++++++++++++
+ drivers/accel/rocket/rocket_job.c    | 35 +++++++++++++++++++++++++++++++++++
  drivers/accel/rocket/rocket_job.h    |  4 ++++
  4 files changed, 64 insertions(+)
-
 diff --git a/drivers/accel/rocket/rocket_device.c b/drivers/accel/rocket/rocket_device.c
-index 624b7a135..0fd0fc775 100644
+index 55237af26..2819d16a2 100644
 --- a/drivers/accel/rocket/rocket_device.c
 +++ b/drivers/accel/rocket/rocket_device.c
 @@ -4,6 +4,7 @@
@@ -87,10 +86,10 @@ index 64a3a022a..00d7936f8 100644
  	unsigned int num_cores;
  	unsigned int max_cores;
 diff --git a/drivers/accel/rocket/rocket_job.c b/drivers/accel/rocket/rocket_job.c
-index d981c5c39..0597e34b8 100644
+index 230424c3a..b530d04d6 100644
 --- a/drivers/accel/rocket/rocket_job.c
 +++ b/drivers/accel/rocket/rocket_job.c
-@@ -255,6 +255,32 @@ static int rocket_job_push(struct rocket_job *job)
+@@ -256,6 +256,32 @@ static int rocket_job_push(struct rocket_job *job)
  		if (ret)
  			goto err_unlock;
  
@@ -123,9 +122,9 @@ index d981c5c39..0597e34b8 100644
  		kref_get(&job->refcount); /* put by scheduler job completion */
  
  		drm_sched_entity_push_job(&job->base);
-@@ -770,6 +796,11 @@ void rocket_job_close(struct rocket_file_priv *rocket_priv)
- 	kfree(entity->sched_list);
+@@ -779,6 +805,11 @@ void rocket_job_close(struct rocket_file_priv *rocket_priv)
  	drm_sched_entity_destroy(entity);
+ 	kfree(rocket_priv->scheds);
  
 +	/* a later client at the same address must still wait for our jobs */
 +	scoped_guard(mutex, &rdev->sched_lock)
@@ -135,10 +134,10 @@ index d981c5c39..0597e34b8 100644
  	/*
  	 * Do not leave this file's domain attached to an idle core. A job of
  	 * this file still on the hardware keeps it; the next job of another
-@@ -825,6 +856,10 @@ static int rocket_ioctl_submit_job(struct drm_device *dev, struct drm_file *file
+@@ -834,6 +865,10 @@ static int rocket_ioctl_submit_job(struct drm_device *dev, struct drm_file *file
  
  	rjob->rdev = rdev;
- 	rjob->domain = rocket_iommu_domain_get(file_priv);
+ 	rjob->vm = rocket_vm_get(file_priv);
 +	rjob->file_priv = file_priv;
 +	rjob->excl_slot = min_t(unsigned int,
 +				job->core ? job->core - 1 : rdev->num_cores,
@@ -147,11 +146,11 @@ index d981c5c39..0597e34b8 100644
  	ret = drm_sched_job_init(&rjob->base, entity,
  				 1, NULL, file->client_id);
 diff --git a/drivers/accel/rocket/rocket_job.h b/drivers/accel/rocket/rocket_job.h
-index 4ae00feec..78a0d10df 100644
+index 9373c3d02..122ad8eff 100644
 --- a/drivers/accel/rocket/rocket_job.h
 +++ b/drivers/accel/rocket/rocket_job.h
 @@ -39,6 +39,10 @@ struct rocket_job {
- 	struct rocket_iommu_domain *domain;
+ 	struct rocket_vm *vm;
  
  	struct kref refcount;
 +
@@ -161,6 +160,3 @@ index 4ae00feec..78a0d10df 100644
  };
  
  int rocket_ioctl_submit(struct drm_device *dev, void *data, struct drm_file *file);
--- 
-2.55.0
-

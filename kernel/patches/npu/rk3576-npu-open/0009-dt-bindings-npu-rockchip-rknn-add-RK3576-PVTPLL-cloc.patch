@@ -18,9 +18,8 @@ The RK3588 is unchanged: four clocks and no OPP table.
 
 Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- .../npu/rockchip,rk3588-rknn-core.yaml        | 49 ++++++++++++++++++-
+ .../bindings/npu/rockchip,rk3588-rknn-core.yaml    | 49 +++++++++++++++++++++-
  1 file changed, 48 insertions(+), 1 deletion(-)
-
 diff --git a/Documentation/devicetree/bindings/npu/rockchip,rk3588-rknn-core.yaml b/Documentation/devicetree/bindings/npu/rockchip,rk3588-rknn-core.yaml
 index 2eb933781..2e61121cd 100644
 --- a/Documentation/devicetree/bindings/npu/rockchip,rk3588-rknn-core.yaml
@@ -114,6 +113,3 @@ index 2eb933781..2e61121cd 100644
 +      };
 +    };
  ...
--- 
-2.55.0
-

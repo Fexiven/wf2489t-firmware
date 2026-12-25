@@ -41,13 +41,12 @@ off within 100 ms, recover as before.
 
 Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- drivers/accel/rocket/rocket_core.c | 48 ++++++++++++++++++++++
- drivers/accel/rocket/rocket_core.h | 12 ++++++
- drivers/accel/rocket/rocket_job.c  | 65 ++++++++++++++++++++++--------
+ drivers/accel/rocket/rocket_core.c | 48 ++++++++++++++++++++++++++++
+ drivers/accel/rocket/rocket_core.h | 12 +++++++
+ drivers/accel/rocket/rocket_job.c  | 65 ++++++++++++++++++++++++++++----------
  3 files changed, 109 insertions(+), 16 deletions(-)
-
 diff --git a/drivers/accel/rocket/rocket_core.c b/drivers/accel/rocket/rocket_core.c
-index ffcf95743..7f90c2eab 100644
+index d5cb6925c..09263408a 100644
 --- a/drivers/accel/rocket/rocket_core.c
 +++ b/drivers/accel/rocket/rocket_core.c
 @@ -8,6 +8,7 @@
@@ -131,7 +130,7 @@ index ffcf95743..7f90c2eab 100644
 +					   msecs_to_jiffies(ROCKET_PD_OFF_TIMEOUT_MS));
 +}
 diff --git a/drivers/accel/rocket/rocket_core.h b/drivers/accel/rocket/rocket_core.h
-index 91faf3e36..61fb6bb76 100644
+index 49b3dab67..b2d6004a1 100644
 --- a/drivers/accel/rocket/rocket_core.h
 +++ b/drivers/accel/rocket/rocket_core.h
 @@ -6,8 +6,10 @@
@@ -145,7 +144,7 @@ index 91faf3e36..61fb6bb76 100644
  #include <linux/reset.h>
  #include <linux/spinlock.h>
  
-@@ -76,6 +78,15 @@ struct rocket_core {
+@@ -90,6 +92,15 @@ struct rocket_core {
  		atomic_t pending;
  	} reset;
  
@@ -161,7 +160,7 @@ index 91faf3e36..61fb6bb76 100644
  	struct drm_gpu_scheduler sched;
  	struct workqueue_struct *submit_wq;
  	u64 fence_context;
-@@ -85,5 +96,6 @@ struct rocket_core {
+@@ -99,5 +110,6 @@ struct rocket_core {
  int rocket_core_init(struct rocket_core *core);
  void rocket_core_fini(struct rocket_core *core);
  void rocket_core_reset(struct rocket_core *core);
@@ -169,10 +168,10 @@ index 91faf3e36..61fb6bb76 100644
  
  #endif
 diff --git a/drivers/accel/rocket/rocket_job.c b/drivers/accel/rocket/rocket_job.c
-index d964077dc..1a3fd01bc 100644
+index d7cece7da..a67b8ca6e 100644
 --- a/drivers/accel/rocket/rocket_job.c
 +++ b/drivers/accel/rocket/rocket_job.c
-@@ -485,7 +485,7 @@ static void rocket_job_dump_state(struct rocket_core *core)
+@@ -489,7 +489,7 @@ static void rocket_job_dump_state(struct rocket_core *core)
  static void
  rocket_reset(struct rocket_core *core, struct drm_sched_job *bad)
  {
@@ -181,7 +180,7 @@ index d964077dc..1a3fd01bc 100644
  
  	if (!atomic_read(&core->reset.pending))
  		return;
-@@ -539,28 +539,61 @@ rocket_reset(struct rocket_core *core, struct drm_sched_job *bad)
+@@ -543,28 +543,61 @@ rocket_reset(struct rocket_core *core, struct drm_sched_job *bad)
  	}
  
  	/*
@@ -213,7 +212,7 @@ index d964077dc..1a3fd01bc 100644
 -	scoped_guard(mutex, &core->attach_lock) {
 -		iommu_detach_group(NULL, core->iommu_group);
 -		if (core->attached) {
--			rocket_iommu_domain_put(core->attached);
+-			rocket_vm_put(core->attached);
 -			core->attached = NULL;
 +	if (powered) {
 +		if (put_job_ref)
@@ -242,7 +241,7 @@ index d964077dc..1a3fd01bc 100644
 +		scoped_guard(mutex, &core->attach_lock) {
 +			iommu_detach_group(NULL, core->iommu_group);
 +			if (core->attached) {
-+				rocket_iommu_domain_put(core->attached);
++				rocket_vm_put(core->attached);
 +				core->attached = NULL;
 +			}
  		}
@@ -258,6 +257,3 @@ index d964077dc..1a3fd01bc 100644
  	 */
  	if (put_job_ref)
  		pm_runtime_put_autosuspend(core->dev);
--- 
-2.55.0
-

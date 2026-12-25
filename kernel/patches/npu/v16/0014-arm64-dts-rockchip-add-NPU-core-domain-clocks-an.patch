@@ -14,12 +14,11 @@ Signed-off-by: Jiaxing Hu <gahing@gahingwoo.com>
 ---
  arch/arm64/boot/dts/rockchip/rk3576.dtsi | 12 ++++++++++--
  1 file changed, 10 insertions(+), 2 deletions(-)
-
 diff --git a/arch/arm64/boot/dts/rockchip/rk3576.dtsi b/arch/arm64/boot/dts/rockchip/rk3576.dtsi
-index 7828736bf9ac..508ed48b7bee 100644
+index db0428d66..e008b7740 100644
 --- a/arch/arm64/boot/dts/rockchip/rk3576.dtsi
 +++ b/arch/arm64/boot/dts/rockchip/rk3576.dtsi
-@@ -1159,14 +1159,22 @@ power-domain@RK3576_PD_NPUTOP {
+@@ -1111,14 +1111,22 @@ power-domain@RK3576_PD_NPUTOP {
  						power-domain@RK3576_PD_NPU0 {
  							reg = <RK3576_PD_NPU0>;
  							clocks = <&cru HCLK_RKNN_ROOT>,
@@ -44,6 +43,3 @@ index 7828736bf9ac..508ed48b7bee 100644
  							pm_qos = <&qos_npu_m1>;
  							#power-domain-cells = <0>;
  						};
--- 
-2.43.0
-

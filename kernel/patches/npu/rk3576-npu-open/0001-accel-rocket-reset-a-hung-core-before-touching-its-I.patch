@@ -44,12 +44,11 @@ reset and the following jobs run normally; before, the SoC froze.
 
 Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- drivers/accel/rocket/rocket_core.c |   3 +
- drivers/accel/rocket/rocket_job.c  | 109 ++++++++++++++++++++++++-----
- 2 files changed, 94 insertions(+), 18 deletions(-)
-
+ drivers/accel/rocket/rocket_core.c |   3 ++
+ drivers/accel/rocket/rocket_job.c  | 107 +++++++++++++++++++++++++++++++------
+ 2 files changed, 93 insertions(+), 17 deletions(-)
 diff --git a/drivers/accel/rocket/rocket_core.c b/drivers/accel/rocket/rocket_core.c
-index 128ebb4f1..ef2ed0fda 100644
+index cf9b33231..9102ee7dd 100644
 --- a/drivers/accel/rocket/rocket_core.c
 +++ b/drivers/accel/rocket/rocket_core.c
 @@ -116,4 +116,7 @@ void rocket_core_reset(struct rocket_core *core)
@@ -61,19 +60,10 @@ index 128ebb4f1..ef2ed0fda 100644
 +	usleep_range(10, 20);
  }
 diff --git a/drivers/accel/rocket/rocket_job.c b/drivers/accel/rocket/rocket_job.c
-index a33c9ea69..a68ca5585 100644
+index 132aa7407..fa51851ef 100644
 --- a/drivers/accel/rocket/rocket_job.c
 +++ b/drivers/accel/rocket/rocket_job.c
-@@ -389,7 +389,7 @@ static void rocket_job_next_locked(struct rocket_core *core)
- 		return;
- 	}
- 
--	iommu_detach_group(NULL, iommu_group_get(core->dev));
-+	iommu_detach_group(NULL, core->iommu_group);
- 	dma_fence_signal(core->in_flight_job->done_fence);
- 	pm_runtime_put_autosuspend(core->dev);
- 	core->in_flight_job = NULL;
-@@ -412,44 +412,107 @@ static void rocket_job_handle_irq(struct rocket_core *core)
+@@ -416,44 +416,107 @@ static void rocket_job_handle_irq(struct rocket_core *core)
  	}
  }
  
@@ -173,13 +163,13 @@ index a33c9ea69..a68ca5585 100644
  	 */
 -	scoped_guard(mutex, &core->job_lock) {
 -		put_job_ref = core->in_flight_job;
-+	iommu_detach_group(NULL, core->iommu_group);
- 
+-
 -		iommu_detach_group(NULL, core->iommu_group);
 -
 -		core->in_flight_job = NULL;
 -	}
--
++	iommu_detach_group(NULL, core->iommu_group);
+ 
 -	/* Proceed with reset now. */
 -	rocket_core_reset(core);
 +	enable_irq(core->irq);
@@ -197,7 +187,7 @@ index a33c9ea69..a68ca5585 100644
  
  	/* NPU has been reset, we can clear the reset pending bit. */
  	atomic_set(&core->reset.pending, 0);
-@@ -498,7 +561,17 @@ static irqreturn_t rocket_job_irq_handler_thread(int irq, void *data)
+@@ -502,7 +565,17 @@ static irqreturn_t rocket_job_irq_handler_thread(int irq, void *data)
  static irqreturn_t rocket_job_irq_handler(int irq, void *data)
  {
  	struct rocket_core *core = data;
@@ -216,6 +206,3 @@ index a33c9ea69..a68ca5585 100644
  
  	WARN_ON(raw_status & PC_INTERRUPT_RAW_STATUS_DMA_READ_ERROR);
  	WARN_ON(raw_status & PC_INTERRUPT_RAW_STATUS_DMA_WRITE_ERROR);
--- 
-2.55.0
-

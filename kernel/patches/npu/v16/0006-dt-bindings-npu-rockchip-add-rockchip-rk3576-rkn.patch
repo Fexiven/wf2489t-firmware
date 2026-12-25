@@ -17,11 +17,10 @@ sram-supply.
 Signed-off-by: Jiaxing Hu <gahing@gahingwoo.com>
 Reviewed-by: Krzysztof Kozlowski <krzysztof.kozlowski@oss.qualcomm.com>
 ---
- .../npu/rockchip,rk3588-rknn-core.yaml        | 40 ++++++++++++++++++-
+ .../bindings/npu/rockchip,rk3588-rknn-core.yaml    | 40 ++++++++++++++++++++--
  1 file changed, 38 insertions(+), 2 deletions(-)
-
 diff --git a/Documentation/devicetree/bindings/npu/rockchip,rk3588-rknn-core.yaml b/Documentation/devicetree/bindings/npu/rockchip,rk3588-rknn-core.yaml
-index caca2a4903cd..2eb9337819e6 100644
+index caca2a490..2eb933781 100644
 --- a/Documentation/devicetree/bindings/npu/rockchip,rk3588-rknn-core.yaml
 +++ b/Documentation/devicetree/bindings/npu/rockchip,rk3588-rknn-core.yaml
 @@ -21,6 +21,7 @@ properties:
@@ -102,6 +101,3 @@ index caca2a4903cd..2eb9337819e6 100644
  
  additionalProperties: false
  
--- 
-2.43.0
-

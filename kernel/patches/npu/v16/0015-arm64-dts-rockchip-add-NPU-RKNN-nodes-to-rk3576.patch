@@ -23,14 +23,13 @@ vendor OPP table, the 500 MHz and 600 MHz steps both need 725 mV.
 
 Signed-off-by: Jiaxing Hu <gahing@gahingwoo.com>
 ---
- arch/arm64/boot/dts/rockchip/rk3576.dtsi | 70 +++++++++++++++++++++++-
+ arch/arm64/boot/dts/rockchip/rk3576.dtsi | 70 +++++++++++++++++++++++++++++++-
  1 file changed, 69 insertions(+), 1 deletion(-)
-
 diff --git a/arch/arm64/boot/dts/rockchip/rk3576.dtsi b/arch/arm64/boot/dts/rockchip/rk3576.dtsi
-index 508ed48b7bee..667cbb6ad7b7 100644
+index e008b7740..d7f5ae4ee 100644
 --- a/arch/arm64/boot/dts/rockchip/rk3576.dtsi
 +++ b/arch/arm64/boot/dts/rockchip/rk3576.dtsi
-@@ -1131,7 +1131,7 @@ power: power-controller {
+@@ -1083,7 +1083,7 @@ power: power-controller {
  				#address-cells = <1>;
  				#size-cells = <0>;
  
@@ -39,7 +38,7 @@ index 508ed48b7bee..667cbb6ad7b7 100644
  					reg = <RK3576_PD_NPU>;
  					#power-domain-cells = <1>;
  					#address-cells = <1>;
-@@ -1358,6 +1358,74 @@ power-domain@RK3576_PD_VO1 {
+@@ -1310,6 +1310,74 @@ power-domain@RK3576_PD_VO1 {
  			};
  		};
  
@@ -114,6 +113,3 @@ index 508ed48b7bee..667cbb6ad7b7 100644
  		gpu: gpu@27800000 {
  			compatible = "rockchip,rk3576-mali", "arm,mali-bifrost";
  			reg = <0x0 0x27800000 0x0 0x20000>;
--- 
-2.43.0
-
