@@ -12,7 +12,7 @@ keep() { while :; do "$@"; sleep 3; done; }
 keep /usr/bin/wf2489t-kiosk &
 # only the app needs the MQTT login: nothing started after it gets it
 unset KIOSK_MQTT_USER KIOSK_MQTT_PASSWORD
-squeekboard &
+keep squeekboard &
 keep waybar -c /usr/share/wf2489t/waybar/config.jsonc -s /usr/share/wf2489t/waybar/style.css &
 # web NAME URL [FLAGS]: one Chromium profile per page, so each page is its own
 # process (restarted on its own, and its flags apply to that page only). Guest-proof:

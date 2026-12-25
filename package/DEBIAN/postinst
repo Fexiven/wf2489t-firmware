@@ -12,7 +12,7 @@ install -d -o kiosk -g kiosk -m 755 /var/lib/wf2489t-person
 # Wi-Fi region database: our kernel trusts the upstream signing key, not
 # Debian's (which only Debian's kernel has), so use wireless-regdb's
 # upstream-signed copy; with Debian's the kernel stays at region 00
-update-alternatives --set regulatory.db /lib/firmware/regulatory.db-upstream >/dev/null
+update-alternatives --set regulatory.db /lib/firmware/regulatory.db-upstream >/dev/null || true
 # kernel command line from /usr/share/u-boot-menu/conf.d/wf2489t.conf
 u-boot-update
 units="kiosk.service wf2489t-person.service"
@@ -21,7 +21,7 @@ units="kiosk.service wf2489t-person.service"
 for u in $units; do
 	deb-systemd-helper unmask $u >/dev/null || true   # masked by postrm on removal
 	if deb-systemd-helper --quiet was-enabled $u; then
-		deb-systemd-helper enable $u
+		deb-systemd-helper enable $u || true
 	else
 		deb-systemd-helper update-state $u
 	fi
