@@ -93,9 +93,9 @@ LED ring during boot: green = booting, blue = USB mode, red = nothing bootable.
 - **Person sensor** (`wf2489t-person`): EfficientDet-Lite2 on the NPU through
   Mesa Teflon, about once per second; never on the CPU, images are never stored.
 - **eMMC:** Linux runs HS400ES. It needs the RK3576 delay-line values from
-  Rockchip's kernel (patch 0001), an mmc core fix (0002) and a pull-down on the
-  data strobe (board dtsi). Check `/sys/kernel/debug/mmc0/err_stats`: retries
-  don't show in dmesg. U-Boot uses 52 MHz.
+  Rockchip's kernel (patch 0001) and a pull-down on the data strobe (board dtsi);
+  the mmc core fix that was patch 0002 is in Linux 7.4. Check
+  `/sys/kernel/debug/mmc0/err_stats`: retries don't show in dmesg. U-Boot uses 52 MHz.
 
 | Package | Contents |
 | --- | --- |
@@ -141,14 +141,14 @@ makes a release for each `v*` tag.
 
 | Change | Status |
 | --- | --- |
-| Linux v7.4-rc1 (`6628e7d4c6b2`) | pinned in `kernel/build.sh`; 7.4 is released, the move needs a rebase of `npu/` (the in-tree `rocket` driver changed and still knows only the RK3588) |
+| Linux v7.4 (`87b69755cfd3`) | pinned in `kernel/build.sh`; the move from 7.4-rc1 dropped 5 patches that are upstream now (see below) |
 | `0001` RK3576 eMMC HS400 delay-line values | local |
-| `0002` mmc core: clear the single-block recovery flag | [applied](https://lore.kernel.org/linux-mmc/?q=s%3A%22clear+MQRQ_XFER_SINGLE_BLOCK+for+new+requests%22) to mmc `fixes`/`next` (Cc stable); it is in Linux 7.4, so it goes when the kernel moves to 7.4 |
+| `0002` mmc core: clear the single-block recovery flag | [applied](https://lore.kernel.org/linux-mmc/?q=s%3A%22clear+MQRQ_XFER_SINGLE_BLOCK+for+new+requests%22) to mmc `fixes`/`next` (Cc stable); **in Linux 7.4**, the patch is gone |
 | `&emmc_strb` pull-down (board dtsi) | [applied](https://lore.kernel.org/linux-rockchip/?q=s%3A%22Pull+down+the+eMMC+data+strobe%22) for v7.5 (Cc stable); drop once released |
 | `0003`-`0008` RK3576 PWMv4 (Collabora v5) + 7.4 adaptation | not merged yet |
 | `0009`-`0013` camera: GC5035 driver, DC-PHY receive mode, CSI-2 receiver, VICAP stop fixes | local |
 | `0014` brcmfmac: BCM4381 SDIO support | not sent yet |
-| `npu/` rocket RK3576 series v16 + rk3576-npu-open fixes | not merged yet |
+| `npu/` rocket RK3576 series v16 + rk3576-npu-open fixes | not merged yet; v16 `0001`–`0004` (clocks by name, completion under the job lock, reset sequence, scheduler entity ownership) are in Linux 7.4 and were dropped |
 | Mesa Teflon RK3576 ([gahingwoo/mesa-rk3576](https://github.com/gahingwoo/mesa-rk3576) `1f0de937b711` + `teflon/patches/`) | not merged yet |
 | U-Boot v2026.10 (`5508406582f6`) + `uboot/patches/` | local |
 | TF-A `ba48f2d3b4d2` + `tf-a/patches/0001` (secure watchdog) | local |
