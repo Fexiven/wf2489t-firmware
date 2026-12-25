@@ -26,7 +26,15 @@ fn path() -> String {
 
 impl Conf {
     pub fn load() -> Conf {
-        std::fs::read_to_string(path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        let p = path();
+        // no file yet: first start, defaults
+        let Ok(s) = std::fs::read_to_string(&p) else { return Conf::default() };
+        serde_json::from_str(&s).unwrap_or_else(|e| {
+            // never silently forget the PIN: say so (the file is only overwritten
+            // when the settings are changed)
+            eprintln!("{p}: {e}: default settings");
+            Conf::default()
+        })
     }
     pub fn save(&self) {
         let p = path();
@@ -47,7 +55,8 @@ impl Conf {
     }
     pub fn check_pin(&self, pin: &str) -> bool {
         match self.pin.split_once(':') {
-            None => true,
+            // no PIN set; a corrupt value (no salt) must not unlock
+            None => self.pin.is_empty(),
             Some((salt, h)) => hash(salt, pin) == h,
         }
     }
