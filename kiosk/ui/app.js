@@ -35,7 +35,7 @@ let Z = null;          // zigbee_status
 let ZI = null, ZN = null, zbErr = '';  // zigbee info, neighbors (only on the Zigbee pages)
 let UP = null;         // updates
 let cur = 'display', topCat = 'display';
-let dragging = false, touchUntil = 0, zbBusy = '', lastHtml = '';
+let dragging = false, touchUntil = 0, zbBusy = '', lastHtml = '', lastCats = '';
 let timers = [];
 
 // person sensor sensitivity: the person score threshold of each level (Advanced sets any value)
@@ -357,10 +357,13 @@ function goBack() { const p = PAGES[cur](); if (p.back) go(p.back); }
 const canRender = () => !dragging && Date.now() > touchUntil && cur !== 'pin';
 function render(force) {
   if (!S) return;
-  $('cats').innerHTML = CATS.map(c => `<button class="cat ${c.id === topCat ? 'sel' : ''}" onclick="go('${c.id}')">
+  if (!force && !canRender()) return;
+  // the bar changes with the state too: redraw it only when it really changed, so a
+  // tap on it is never swallowed by the one-second refresh
+  const cats = CATS.map(c => `<button class="cat ${c.id === topCat ? 'sel' : ''}" onclick="go('${c.id}')">
     <span class="tile" style="background:${c.hue}26;color:${c.hue}">${ic(c.icon)}</span>
     <span class="t"><div class="n">${c.name}</div><div class="s">${c.sum()}</div></span></button>`).join('');
-  if (!force && !canRender()) return;
+  if (force || cats !== lastCats) { $('cats').innerHTML = cats; lastCats = cats }
   const p = PAGES[cur]();
   if (!force && p.html === lastHtml) return;
   lastHtml = p.html;
