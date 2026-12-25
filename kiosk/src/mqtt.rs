@@ -165,12 +165,17 @@ pub fn start(k: Arc<Kiosk>) {
             let led = crate::led::state_json(&k2.conf.lock().unwrap().led).to_string();
             let mut now = vec![onoff(on), k2.percent().to_string(), onoff(auto), led, slow[0].clone(), slow[1].clone()];
             now.extend(person_states());
+            last.resize(now.len(), String::new());
             for (i, t) in STATES[..now.len()].iter().enumerate() {
-                if !now[i].is_empty() && last.get(i) != Some(&now[i]) {
-                    let _ = c2.publish(format!("{b2}/{t}"), QoS::AtLeastOnce, true, now[i].clone());
+                if !now[i].is_empty() && last[i] != now[i] {
+                    // a publish that could not be queued is not remembered as sent: the
+                    // value goes out again in 2 s instead of staying wrong in Home Assistant
+                    match c2.publish(format!("{b2}/{t}"), QoS::AtLeastOnce, true, now[i].clone()) {
+                        Ok(_) => last[i] = now[i].clone(),
+                        Err(e) => eprintln!("mqtt {t}: {e}"),
+                    }
                 }
             }
-            last = now;
             std::thread::sleep(Duration::from_secs(2));
         }
     });
