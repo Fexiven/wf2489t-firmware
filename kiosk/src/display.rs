@@ -46,7 +46,10 @@ impl Disp {
     pub fn new() -> Disp {
         let max = rd(&format!("{BL}/max_brightness")).parse().unwrap_or(255.0);
         let b = rd(&format!("{BL}/brightness")).parse().unwrap_or(128.0);
-        Disp { max, b, tgt: b, set: b as i64, on: true, lux: None, last_touch: Instant::now() }
+        // a restart while the screen was off must not leave it dark: bl_power 4 is
+        // off, and only a touch or a person wakes it (both act on "!on")
+        let on = rd(&format!("{BL}/bl_power")) != "4";
+        Disp { max, b, tgt: b, set: b as i64, on, lux: None, last_touch: Instant::now() }
     }
 }
 
@@ -188,6 +191,8 @@ fn touch_loop(k: Arc<Kiosk>) {
 
 fn read_touch(k: &Kiosk, mut f: std::fs::File, dev: &str) {
     k.touch_fd.store(std::os::fd::AsRawFd::as_raw_fd(&f), Ordering::Relaxed);
+    // the screen was off when we started: keep the wake-up touch from the page
+    if !k.disp.lock().unwrap().on { k.grab(true) }
     let mut ev = [0u8; 24]; // struct input_event on 64-bit: timeval, type, code, value
     while f.read_exact(&mut ev).is_ok() {
         let (typ, code) = (u16::from_ne_bytes([ev[16], ev[17]]), u16::from_ne_bytes([ev[18], ev[19]]));
