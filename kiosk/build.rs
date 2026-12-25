@@ -5,6 +5,7 @@ fn main() {
             "get_state", "set_brightness", "set_auto",
             "set_timeout", "set_pin", "check_pin", "zigbee_status", "zigbee_mode", "zigbee_cmd", "zigbee_tx",
             "screen_off", "easter_egg", "restart_app", "reboot", "updates", "set_person", "set_led",
+            "set_cpu_mode",
         ]),
     ))
     .expect("tauri build");
