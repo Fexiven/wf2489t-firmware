@@ -66,11 +66,11 @@ async fn get_state(k: State<'_, Arc<Kiosk>>) -> Result<Value, String> {
 }
 
 /// Person sensor settings (with the app's wake mode) and the live state (null:
-/// the service is not running).
+/// the service is stopped or its state file is stale).
 fn person_json(c: &conf::Conf) -> Value {
     let s = person::Settings::load();
     json!({"enabled": s.enabled, "threshold": s.threshold, "near": s.near, "wake": c.person_wake,
-        "threshold_range": person::THRESHOLD, "near_range": person::NEAR, "live": person::state()})
+        "threshold_range": person::THRESHOLD, "near_range": person::NEAR, "live": person::live()})
 }
 
 /// Change one or more person sensor settings; the service picks them up within a second.
