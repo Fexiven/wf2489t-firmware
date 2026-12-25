@@ -4,3 +4,4 @@
 /etc/apt/sources.list.d/debian-security.sources
 /etc/apt/sources.list.d/debian-backports.sources
 /etc/chromium/policies/managed/wf2489t.json
+/etc/systemd/zram-generator.conf
