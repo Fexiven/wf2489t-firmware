@@ -99,7 +99,7 @@ LED ring during boot: green = booting, blue = USB mode, red = nothing bootable.
 
 | Package | Contents |
 | --- | --- |
-| `wf2489t` | the kiosk session, services, udev and sudo rules, network, apt sources |
+| `wf2489t` | the kiosk session, services, udev and sudo rules, network, apt sources, zram swap |
 | `wf2489t-kiosk` | the kiosk app and the Zigbee router |
 | `linux-image-wf2489t` | the current kernel and the Wi-Fi firmware (`brcmfmac4381-firmware`) |
 | `mesa-teflon-rk3576` | TensorFlow Lite delegate for the NPU |
@@ -141,9 +141,9 @@ makes a release for each `v*` tag.
 
 | Change | Status |
 | --- | --- |
-| Linux v7.4-rc1 (`6628e7d4c6b2`) | pinned in `kernel/build.sh` |
+| Linux v7.4-rc1 (`6628e7d4c6b2`) | pinned in `kernel/build.sh`; 7.4 is released, the move needs a rebase of `npu/` (the in-tree `rocket` driver changed and still knows only the RK3588) |
 | `0001` RK3576 eMMC HS400 delay-line values | local |
-| `0002` mmc core: clear the single-block recovery flag | [applied](https://lore.kernel.org/linux-mmc/?q=s%3A%22clear+MQRQ_XFER_SINGLE_BLOCK+for+new+requests%22) to mmc `fixes`/`next` (Cc stable); drop once released |
+| `0002` mmc core: clear the single-block recovery flag | [applied](https://lore.kernel.org/linux-mmc/?q=s%3A%22clear+MQRQ_XFER_SINGLE_BLOCK+for+new+requests%22) to mmc `fixes`/`next` (Cc stable); it is in Linux 7.4, so it goes when the kernel moves to 7.4 |
 | `&emmc_strb` pull-down (board dtsi) | [applied](https://lore.kernel.org/linux-rockchip/?q=s%3A%22Pull+down+the+eMMC+data+strobe%22) for v7.5 (Cc stable); drop once released |
 | `0003`-`0008` RK3576 PWMv4 (Collabora v5) + 7.4 adaptation | not merged yet |
 | `0009`-`0013` camera: GC5035 driver, DC-PHY receive mode, CSI-2 receiver, VICAP stop fixes | local |
