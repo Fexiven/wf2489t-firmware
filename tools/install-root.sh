@@ -107,6 +107,7 @@ if [ $# -gt 0 ]; then
 		grep -v "^$key=" "$conf" > "$conf.new" || true
 		printf '%s\n' "$kv" >> "$conf.new"
 		cat "$conf.new" > "$conf"; rm "$conf.new"
+		chmod 600 "$conf"   # the MQTT password lives in this file
 		echo "set $key"
 	done
 	umount "$mnt"; rmdir "$mnt"
